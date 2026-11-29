@@ -149,7 +149,7 @@ var rookAttacks [64][4096]BitBoard
 var InBetween [64][64]BitBoard
 
 func initInBetween() {
-	var fileA, rankA, fileB, rankB Square
+	var fileA, rankA, fileB, rankB Coord
 
 	for fileA = range 8 {
 		for rankA = range 8 {
@@ -163,14 +163,14 @@ func initInBetween() {
 						result := BitBoard(0)
 
 						for iterF != fileB || iterR != rankB {
-							result |= ((iterR << 3) + iterF).BB()
+							result |= SquareAt(iterF, iterR).BB()
 							iterF += fileD
 							iterR += rankD
 						}
-						InBetween[(rankA<<3)+fileA][(rankB<<3)+fileB] =
-							result | ((rankB << 3) + fileB).BB()
+						InBetween[SquareAt(fileA, rankA)][SquareAt(fileB, rankB)] =
+							result | SquareAt(fileB, rankB).BB()
 					} else {
-						InBetween[(rankA<<3)+fileA][(rankB<<3)+fileB] = 0
+						InBetween[SquareAt(fileA, rankA)][SquareAt(fileB, rankB)] = 0
 					}
 				}
 			}

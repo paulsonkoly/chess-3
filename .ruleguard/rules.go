@@ -20,6 +20,20 @@ func chessHelpers(m dsl.Matcher) {
 		Where(m.File().Imports(chessPkg) && m["s"].Type.Is("chess.Square")).
 		Report(`use $s.BB()`)
 
+	m.Match(`($r << 3) + $f`, `$r * 8 + $f`, `$r << 3 | $f`, `$r * 8 | $f`).
+		Where(
+			m.File().Imports(chessPkg) &&
+				((m["r"].Type.Is("chess.Coord") && m["f"].Type.Is("chess.Coord")) ||
+					(m["r"].Type.Is("chess.Square") && m["f"].Type.Is("chess.Square")))).
+		Report(`declare $f and $r as Coord and use SquareAt($f, $r)`)
+
+	m.Match(`Square(($r << 3) + $f)`, `Square($r * 8 + $f)`, `Square($r << 3 | $f)`, `Square($r * 8 | $f)`).
+		Where(
+			m.File().Imports(chessPkg) &&
+				(!m["r"].Type.Is("chess.Coord") || !m["f"].Type.Is("chess.Coord")) &&
+				(!m["r"].Type.Is("chess.Square") || !m["f"].Type.Is("chess.Square"))).
+		Report(`declare $f and $r as Coord and use SquareAt($f, $r)`)
+
 	m.Match(`$c ^ 1`).
 		Where(m.File().Imports(chessPkg) && m["c"].Type.Is("chess.Color")).
 		Report(`use $c.Flip()`)

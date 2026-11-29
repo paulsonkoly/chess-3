@@ -178,9 +178,9 @@ func (fp *fenParser) enPassant() error {
 		if fp.fen[fp.ix] < 'a' || fp.fen[fp.ix] > 'h' || fp.fen[fp.ix+1] < '1' || fp.fen[fp.ix+1] > '8' {
 			return fmt.Errorf("square expected got %c%c", fp.fen[fp.ix], fp.fen[fp.ix+1])
 		}
-		file := fp.fen[fp.ix] - 'a'
-		rank := fp.fen[fp.ix+1] - '1'
-		fp.b.EnPassant = Square(rank*8 + file)
+		file := Coord(fp.fen[fp.ix] - 'a')
+		rank := Coord(fp.fen[fp.ix+1] - '1')
+		fp.b.EnPassant = SquareAt(file, rank)
 		fp.ix++
 	}
 	fp.ix++
@@ -235,9 +235,9 @@ func (b Board) FEN() string {
 
 	count := 0
 
-	for rank := 7; rank >= 0; rank-- {
-		for file := range 8 {
-			sq := Square(rank*8 + file)
+	for rank := Coord(7); rank >= 0; rank-- {
+		for file := range Coord(8) {
+			sq := SquareAt(file, rank)
 			p := b.SquaresToPiece[sq]
 
 			if p != NoPiece {
