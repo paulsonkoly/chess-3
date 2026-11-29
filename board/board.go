@@ -7,9 +7,9 @@ import (
 
 // Board is a chess position.
 type Board struct {
-	SquaresToPiece [64]Piece
+	SquaresToPiece [Squares]Piece
 	Pieces         [Pieces]BitBoard
-	Colors         [2]BitBoard
+	Colors         [Colors]BitBoard
 	hashes         []Hashes
 	fullMoves      int
 	Counts         [Colors][Pieces]int16
