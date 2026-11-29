@@ -163,7 +163,7 @@ func (b *Board) IsStalemate() bool {
 
 	//  finally deal with en passant
 	if b.EnPassant != 0 {
-		enPassantBB := BitBoard(1) << b.EnPassant
+		enPassantBB := b.EnPassant.BB()
 		pawns := attacks.PawnCaptureMoves(enPassantBB, b.STM.Flip()) & b.Pieces[Pawn] & me
 		remove := attacks.PawnSinglePushMoves(enPassantBB, b.STM.Flip())
 
@@ -244,11 +244,11 @@ var shifts = [2]Square{8, -8}
 // passant state.
 // https://chess.stackexchange.com/questions/777/rules-en-passant-and-draw-by-triple-repetition
 func (b *Board) CanEnPassant(to Square) bool {
-	target := BitBoard(1) << to
+	target := to.BB()
 	them := b.Colors[b.STM.Flip()]
 	shift := shifts[b.STM]
 	king := b.Pieces[King] & them
-	dest := BitBoard(1) << (to - shift)
+	dest := (to - shift).BB()
 
 	// pawns that are able to en-passant
 	ables := ((target & ^AFileBB >> 1) | (target & ^HFileBB << 1)) & b.Pieces[Pawn] & them

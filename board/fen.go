@@ -243,7 +243,7 @@ func (b Board) FEN() string {
 			if p != NoPiece {
 				c := Black
 
-				if b.Colors[White]&(1<<sq) != 0 {
+				if b.Colors[White]&sq.BB() != 0 {
 					c = White
 				}
 

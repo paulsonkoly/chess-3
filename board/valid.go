@@ -107,9 +107,9 @@ func (b *Board) Valid() error {
 // Useful for checking hash moves, or validating moves from UCI.
 func (b *Board) IsPseudoLegal(m move.Move) bool {
 	from := m.From()
-	fromBB := BitBoard(1) << from
+	fromBB := from.BB()
 	to := m.To()
-	toBB := BitBoard(1) << to
+	toBB := to.BB()
 
 	if b.Colors[b.STM]&fromBB == 0 {
 		return false
@@ -208,7 +208,7 @@ func (b *Board) IsPseudoLegal(m move.Move) bool {
 					return false
 				}
 
-				if occ&(toBB|(BitBoard(1)<<((from+to)/2))) != 0 {
+				if occ&(toBB|(((from + to) / 2).BB())) != 0 {
 					return false
 				}
 
@@ -223,7 +223,7 @@ func (b *Board) IsPseudoLegal(m move.Move) bool {
 
 			enPassant := BitBoard(0)
 			if b.EnPassant != 0 {
-				enPassant = BitBoard(1) << b.EnPassant
+				enPassant = b.EnPassant.BB()
 			}
 			if (b.Colors[b.STM.Flip()]|enPassant)&toBB == 0 {
 				return false

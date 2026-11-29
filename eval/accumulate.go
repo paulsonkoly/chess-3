@@ -180,7 +180,7 @@ func (e *Eval[T]) addBishopMobility(b *board.Board, color Color, attacks BitBoar
 
 func (e *Eval[T]) addBishopOutposts(color Color, sq Square, outposts BitBoard, c *CoeffSet[T]) {
 	rank := sq.Rank().FromPerspectiveOf(color)
-	if BitBoard(1)<<sq&outposts != 0 && FourthRank <= rank && rank <= SixthRank {
+	if sq.BB()&outposts != 0 && FourthRank <= rank && rank <= SixthRank {
 		e.sp[color][MG] += c.BishopOutpost[MG]
 		e.sp[color][EG] += c.BishopOutpost[EG]
 	}
@@ -209,7 +209,7 @@ var sideOfBoard = [2]BitBoard{0x00000018_ffffffff, 0xffffffff_18000000}
 func (e *Eval[T]) addKnightOutposts(color Color, sq Square, outposts BitBoard, c *CoeffSet[T]) {
 	outposts &= sideOfBoard[color.Flip()]
 	// calculate knight outputs
-	if (BitBoard(1)<<sq)&outposts != 0 {
+	if sq.BB()&outposts != 0 {
 		// the hole square is from the enemy's perspective, white's in black's territory
 		if color == White {
 			sq ^= 56

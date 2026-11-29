@@ -16,6 +16,10 @@ func chessHelpers(m dsl.Matcher) {
 		Where(m.File().Imports(chessPkg) && m["s"].Type.Is("chess.Square")).
 		Report(`use $s.File()`)
 
+	m.Match(`1 << $s`, `BitBoard(1) << $s`, `chess.BitBoard(1) << $s`).
+		Where(m.File().Imports(chessPkg) && m["s"].Type.Is("chess.Square")).
+		Report(`use $s.BB()`)
+
 	m.Match(`$c ^ 1`).
 		Where(m.File().Imports(chessPkg) && m["c"].Type.Is("chess.Color")).
 		Report(`use $c.Flip()`)
