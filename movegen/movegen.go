@@ -169,7 +169,7 @@ func enPassant(ms *move.Store, b *board.Board) {
 	}
 
 	// en-passant
-	ep := attacks.PawnCaptureMoves(1<<b.EnPassant, b.STM.Flip())
+	ep := attacks.PawnCaptureMoves(b.EnPassant.BB(), b.STM.Flip())
 	for pawns := ep & b.Colors[b.STM] & b.Pieces[Pawn]; pawns != 0; pawns &= pawns - 1 {
 		from := pawns.LowestSet()
 		ms.Alloc(move.From(from) | move.To(b.EnPassant))

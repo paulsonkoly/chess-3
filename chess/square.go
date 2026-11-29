@@ -128,6 +128,11 @@ func (s Square) Parity() Coord {
 	return (s.File() ^ s.Rank()) & 1
 }
 
+// BB is the bitboard with a single bit set at s.
+func (s Square) BB() BitBoard {
+	return BitBoard(1) << s
+}
+
 // FromPerspectiveOf flips a rank of s to be from c's perspective. For white
 // it's untouched, for black 0 maps to 7 and 7 maps to 0.
 func (r Coord) FromPerspectiveOf(c Color) Coord {

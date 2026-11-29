@@ -254,8 +254,8 @@ func (b *Board) addPiece(c Color, p Piece, sq Square) Hash {
 		return 0
 	}
 	b.Counts[c][p]++
-	b.Colors[c] |= BitBoard(1) << sq
-	b.Pieces[p] |= BitBoard(1) << sq
+	b.Colors[c] |= sq.BB()
+	b.Pieces[p] |= sq.BB()
 	b.SquaresToPiece[sq] = p
 
 	return PiecesRand[c][p][sq]
@@ -266,8 +266,8 @@ func (b *Board) removePiece(c Color, p Piece, sq Square) Hash {
 		return 0
 	}
 	b.Counts[c][p]--
-	b.Colors[c] &= ^(BitBoard(1) << sq)
-	b.Pieces[p] &= ^(BitBoard(1) << sq)
+	b.Colors[c] &= ^(sq.BB())
+	b.Pieces[p] &= ^(sq.BB())
 	b.SquaresToPiece[sq] = NoPiece
 
 	return PiecesRand[c][p][sq]

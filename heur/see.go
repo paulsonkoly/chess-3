@@ -15,9 +15,9 @@ func SEE(b *board.Board, m move.Move, threshold Score) bool {
 	from := m.From()
 	to := m.To()
 	captureSq := b.CaptureSq(m)
-	fromBB := BitBoard(1) << from
-	toBB := BitBoard(1) << to
-	captureBB := BitBoard(1) << captureSq
+	fromBB := from.BB()
+	toBB := to.BB()
+	captureBB := captureSq.BB()
 
 	occ := (b.Colors[White] | b.Colors[Black]) ^ fromBB
 

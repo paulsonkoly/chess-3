@@ -163,12 +163,12 @@ func initInBetween() {
 						result := BitBoard(0)
 
 						for iterF != fileB || iterR != rankB {
-							result |= (BitBoard(1) << ((iterR << 3) + iterF))
+							result |= ((iterR << 3) + iterF).BB()
 							iterF += fileD
 							iterR += rankD
 						}
 						InBetween[(rankA<<3)+fileA][(rankB<<3)+fileB] =
-							result | (BitBoard(1) << ((rankB << 3) + fileB))
+							result | ((rankB << 3) + fileB).BB()
 					} else {
 						InBetween[(rankA<<3)+fileA][(rankB<<3)+fileB] = 0
 					}
