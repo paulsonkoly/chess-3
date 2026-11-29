@@ -15,10 +15,8 @@ const (
 // Blend is game phase.
 var Blend = [...]int{0, 0, 1, 1, 2, 4, 0}
 
-func (e *Eval[T]) taperedScore(b *board.Board) T {
-	mgScore := e.sp[b.STM][MG] - e.sp[b.STM.Flip()][MG]
-
-	// drawishness
+func (e *Eval[T]) scaledScore(b *board.Board) T {
+	// drawishness applied to EG score
 	var t T
 	if _, ok := ((any)(t)).(Score); ok {
 		e.sp[White][EG] = T(int(e.sp[White][EG]) * int(e.scaleFactor[White]) / MaxScaleFactor)
@@ -28,6 +26,13 @@ func (e *Eval[T]) taperedScore(b *board.Board) T {
 		e.sp[Black][EG] = e.sp[Black][EG] * e.scaleFactor[Black] / MaxScaleFactor
 	}
 	egScore := e.sp[b.STM][EG] - e.sp[b.STM.Flip()][EG]
+
+	return egScore
+}
+
+func (e *Eval[T]) taperedScore(b *board.Board) T {
+	mgScore := e.sp[b.STM][MG] - e.sp[b.STM.Flip()][MG]
+	egScore := e.scaledScore(b)
 
 	var phase int
 	for pType := Pawn; pType <= Queen; pType++ {
