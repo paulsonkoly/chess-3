@@ -302,6 +302,7 @@ func epdProcess(
 	mseBest := mse
 	epochsSinceImprovement := 0
 	stableEpochs := 0
+	improveCnt := 0
 
 	// The initial MSE is the top of the curve, recorded as epoch 0.
 	tunerEpoch.Set(0)
@@ -515,16 +516,36 @@ func epdProcess(
 		}
 		tunerEpochsSinceImprovement.Set(float64(epochsSinceImprovement))
 
-		// epoch completed, output coeffs and drop learning rate based on MSE change
+		// epoch completed, output coeffs and modify learning rate based on MSE change
 		epoch++
 
 		slog.Info("mse update", slog.Float64("mse", newMSE))
 
-		if newMSE > mse {
-			lr /= 2
-			tunerLearningRate.Set(lr)
-			slog.Info("lr update", slog.Float64("lr", lr))
+		newLR := lr
+		switch {
+
+		case newMSE > mse:
+			newLR *= tuning.LRDownFactor
+			improveCnt = 0
+
+		case newMSE < mse:
+			if improveCnt >= tuning.LRUpEpochCount-1 {
+				newLR *= tuning.LRUpFactor
+				improveCnt = 0
+			} else {
+				improveCnt++
+			}
+
+		default:
+			improveCnt = 0
 		}
+
+		if newLR != lr {
+			tunerLearningRate.Set(newLR)
+			slog.Info("lr update", slog.Float64("lr", newLR))
+		}
+		lr = newLR
+
 		mse = newMSE
 	}
 	return nil
