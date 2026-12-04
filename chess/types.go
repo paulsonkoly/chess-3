@@ -2,7 +2,6 @@ package chess
 
 import (
 	"fmt"
-	"iter"
 )
 
 const StartPosFEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
@@ -89,16 +88,6 @@ const (
 
 	Pieces
 )
-
-func AllPieces() iter.Seq[Piece] {
-	return func(yield func(Piece) bool) {
-		for piece := Pawn; piece <= King; piece++ {
-			if !yield(piece) {
-				return
-			}
-		}
-	}
-}
 
 func (p Piece) String() string {
 	if p == NoPiece {
