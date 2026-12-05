@@ -19,6 +19,10 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 		accum [2]T
 	)
 
+	// FIXME : none of this is applicable to EG, why are we poisoning tune?
+	// TODO : opposite side castling is a strong signal here - unused.
+	// TODO : remove overlap between shelter and storm so we get less competing tuned features.
+
 	// It is not possible to cache in the tuner as the coeffs are changing, thus
 	// score always needs recomputing.
 	if _, ok := any(t).(Score); ok {
@@ -120,8 +124,11 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 type shelterKind byte
 
 const (
+	// king in the centre or not on a square that is safe castle on flank.
 	invalidShelter = shelterKind(iota)
+	// king on rook file.
 	smallShelter
+	// normally castled king.
 	normalShelter
 )
 
@@ -139,7 +146,7 @@ const (
 //	color: White
 //	kingSq: F3
 //	porch: E4, F4, G4, E5, F5, G5
-//	result 0-5 bit index: 0: E4 1: Fl 2: G4 3: E5 4: F5 5: G5
+//	result 0-5 bit index: 0: E4 1: F4 2: G4 3: E5 4: F5 5: G5
 //
 // Example2:
 //
@@ -158,7 +165,7 @@ func shelter(b *board.Board, color Color) (int, shelterKind) {
 	switch color {
 
 	case White:
-		if king&(SixthRankBB|SeventhRankBB|EighthRankBB) != 0 {
+		if king&BitBoardFromSquares(A1, B1, C1, A2, B2, F1, G1, H1, G2, H2) == 0 {
 			return 0, invalidShelter
 		}
 
@@ -186,7 +193,7 @@ func shelter(b *board.Board, color Color) (int, shelterKind) {
 		}
 
 	case Black:
-		if king&(FirstRankBB|SecondRankBB|ThirdRankBB) != 0 {
+		if king&BitBoardFromSquares(A8, B8, C8, A7, B7, F8, G8, H8, G7, H7) == 0 {
 			return 0, invalidShelter
 		}
 
