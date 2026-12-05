@@ -21,6 +21,7 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 
 	// FIXME : none of this is applicable to EG, why are we poisoning tune?
 	// TODO : opposite side castling is a strong signal here - unused.
+	// TODO : remove overlap between shelter and storm so we get less competing tuned features.
 
 	// It is not possible to cache in the tuner as the coeffs are changing, thus
 	// score always needs recomputing.
