@@ -144,16 +144,16 @@ const (
 // Example:
 //
 //	color: White
-//	kingSq: F3
-//	porch: E4, F4, G4, E5, F5, G5
-//	result 0-5 bit index: 0: E4 1: F4 2: G4 3: E5 4: F5 5: G5
+//	kingSq: F1
+//	porch: E2, F2, G2, E3, F3, G3
+//	result 0-5 bit index: 0: E2 1: F2 2: G2 3: E3 4: F3 5: G3
 //
 // Example2:
 //
 //	color: Black
-//	kingSq: B5
-//	porch: A3, B3, C3, A4, B4, C4
-//	result 0-5 bit index: 0: C4 1: B4 2: A4 3: C3 4: B3 5: A3
+//	kingSq: B8
+//	porch: A7, B7, C7, A6, B6, C6
+//	result 0-5 bit index: 0: C7 1: B7 2: A7 3: C6 4: B6 5: A6
 func shelter(b *board.Board, color Color) (int, shelterKind) {
 	king := b.Colors[color] & b.Pieces[King]
 	kingSq := king.LowestSet()
