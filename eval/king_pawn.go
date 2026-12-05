@@ -195,9 +195,6 @@ func shelter(b *board.Board, color Color) (int, shelterKind) {
 		if king&BitBoardFromSquares(A8, B8, C8, A7, B7, F8, G8, H8, G7, H7) == 0 {
 			return 0, invalidShelter
 		}
-		if king&(FirstRankBB|SecondRankBB|ThirdRankBB) != 0 {
-			return 0, invalidShelter
-		}
 
 		switch {
 		case king&AFileBB != 0:
