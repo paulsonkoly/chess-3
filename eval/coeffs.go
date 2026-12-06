@@ -157,9 +157,9 @@ SmallShelter: [16]Score{
 },
 InvalidShelter:  -54,
 KingStorm: [3][7]Score{
-	{  -39,  -31,    8,    6,   -1,   -4,   -5},
+	{  -39,  0,    8,    6,   -1,   -4,   -5},
 	{    0,  -48,    3,   -7,   -9,  -10,   -8},
-	{  -46,  -40,    3,   -2,   -7,  -10,  -10},
+	{  -46,  0,    3,   -2,   -7,  -10,  -10},
 },
 KingAttackMagnitude: [2]Score{   62,   -5},
 PawnlessFlank: [2]Score{   23,  -80},
