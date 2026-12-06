@@ -35,11 +35,12 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 	}
 
 	for color := range Colors {
-		eKing := e.kings[color.Flip()].sq
+		them := color.Flip()
+		eKing := e.kings[them].sq
 		kFile := eKing.File()
-		kRank := eKing.Rank()
+		kRank := eKing.Rank().FromPerspectiveOf(them)
 
-		switch shelterIx, shelterKind := shelter(b, color.Flip()); shelterKind {
+		switch shelterIx, shelterKind := shelter(b, them); shelterKind {
 
 		case invalidShelter:
 			accum[color] -= c.InvalidShelter
@@ -52,7 +53,7 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 		}
 
 		frontLine := e.pawns[color].frontline
-		theirPawns := b.Colors[color.Flip()] & b.Pieces[Pawn]
+		theirPawns := b.Colors[them] & b.Pieces[Pawn]
 
 		var central, front, side Coord
 		if kFile >= EFile {
@@ -63,11 +64,15 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 
 		// central
 		{
-			fileBB := FileBB(central & 7)
+			fileBB := FileBB(central)
 
 			if storm := frontLine & fileBB; storm != 0 {
-				dist := Abs(kRank - storm.LowestSet().Rank())
-				accum[color] += c.KingStorm[0][dist]
+				pSq := storm.LowestSet()
+				pRank := pSq.Rank().FromPerspectiveOf(them)
+				dist := pRank - kRank
+				if dist >= 0 {
+					accum[color] += c.KingStorm[0][dist]
+				}
 			}
 
 			if theirPawns&fileBB == 0 {
@@ -77,11 +82,15 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 
 		// front
 		{
-			fileBB := FileBB(front & 7)
+			fileBB := FileBB(front)
 
 			if storm := frontLine & fileBB; storm != 0 {
-				dist := Abs(kRank - storm.LowestSet().Rank())
-				accum[color] += c.KingStorm[1][dist]
+				pSq := storm.LowestSet()
+				pRank := pSq.Rank().FromPerspectiveOf(them)
+				dist := pRank - kRank
+				if dist >= 0 {
+					accum[color] += c.KingStorm[1][dist]
+				}
 			}
 
 			if theirPawns&fileBB == 0 {
@@ -94,11 +103,15 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 			if side < 0 || side >= 8 {
 				continue
 			}
-			fileBB := FileBB(side & 7)
+			fileBB := FileBB(side)
 
 			if storm := frontLine & fileBB; storm != 0 {
-				dist := Abs(kRank - storm.LowestSet().Rank())
-				accum[color] += c.KingStorm[2][dist]
+				pSq := storm.LowestSet()
+				pRank := pSq.Rank().FromPerspectiveOf(them)
+				dist := pRank - kRank
+				if dist >= 0 {
+					accum[color] += c.KingStorm[2][dist]
+				}
 			}
 
 			if theirPawns&fileBB == 0 {
@@ -139,7 +152,7 @@ const (
 //	color: White
 //	kingSq: F3
 //	porch: E4, F4, G4, E5, F5, G5
-//	result 0-5 bit index: 0: E4 1: Fl 2: G4 3: E5 4: F5 5: G5
+//	result 0-5 bit index: 0: E4 1: F4 2: G4 3: E5 4: F5 5: G5
 //
 // Example2:
 //
