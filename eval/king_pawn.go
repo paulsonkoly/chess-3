@@ -64,7 +64,7 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 
 		// central
 		{
-			fileBB := FileBB(central & 7)
+			fileBB := FileBB(central)
 
 			if storm := frontLine & fileBB; storm != 0 {
 				pSq := storm.LowestSet()
@@ -82,7 +82,7 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 
 		// front
 		{
-			fileBB := FileBB(front & 7)
+			fileBB := FileBB(front)
 
 			if storm := frontLine & fileBB; storm != 0 {
 				pSq := storm.LowestSet()
@@ -103,7 +103,7 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 			if side < 0 || side >= 8 {
 				continue
 			}
-			fileBB := FileBB(side & 7)
+			fileBB := FileBB(side)
 
 			if storm := frontLine & fileBB; storm != 0 {
 				pSq := storm.LowestSet()
