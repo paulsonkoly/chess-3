@@ -250,7 +250,7 @@ func shelter(b *board.Board, color Color) (int, shelterKind) {
 // Note: this function doesn't care about castling rights, or if the kings'
 // position is reached via castling move or an artificial castle. This function
 // doesn't care about the king's rank only the file the king occupies. If one
-// king is central the asnwer is false.
+// king is central the answer is false.
 func oppositeCastle(b *board.Board) bool {
 	wQueenSide := (b.Pieces[King]&b.Colors[White])&(AFileBB|BFileBB|CFileBB) != 0
 	wKingSide := (b.Pieces[King]&b.Colors[White])&(FFileBB|GFileBB|HFileBB) != 0

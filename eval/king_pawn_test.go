@@ -39,12 +39,22 @@ func TestShelter(t *testing.T) {
 	}
 }
 
-func TestOppositeCaslte(t *testing.T) {
+func TestOppositeCastle(t *testing.T) {
 	tests := [...]struct {
 		name string
 		fen  string
 		want bool
-	}{}
+	}{
+		{"white king side, black queen side", "2k5/8/8/8/8/8/8/6K1 w - - 0 1", true},
+		{"white queen side, black king side", "6k1/8/8/8/8/8/8/2K5 w - - 0 1", true},
+		{"same side king side", "6k1/8/8/8/8/8/8/6K1 w - - 0 1", false},
+		{"same side queen side", "2k5/8/8/8/8/8/8/2K5 w - - 0 1", false},
+		{"white central, black queen side", "2k5/8/8/8/8/8/8/4K3 w - - 0 1", false},
+		{"white king side, black central", "4k3/8/8/8/8/8/8/6K1 w - - 0 1", false},
+		{"both central", "4k3/8/8/8/8/8/8/4K3 w - - 0 1", false},
+		{"edge files opposite", "7k/8/8/8/8/8/8/K7 w - - 0 1", true},
+		{"adjacent central files", "3k4/8/8/8/8/8/8/4K3 w - - 0 1", false},
+	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
