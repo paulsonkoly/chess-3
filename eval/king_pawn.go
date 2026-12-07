@@ -34,6 +34,11 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 		}
 	}
 
+	oppIx := 0
+	if oppositeCastle(b) {
+		oppIx = 1
+	}
+
 	for color := range Colors {
 		them := color.Flip()
 		eKing := e.kings[them].sq
@@ -71,7 +76,7 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 				pRank := pSq.Rank().FromPerspectiveOf(them)
 				dist := pRank - kRank
 				if dist >= 0 {
-					accum[color] += c.KingStorm[0][dist]
+					accum[color] += c.KingStorm[oppIx][0][dist]
 				}
 			}
 
@@ -89,7 +94,7 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 				pRank := pSq.Rank().FromPerspectiveOf(them)
 				dist := pRank - kRank
 				if dist >= 0 {
-					accum[color] += c.KingStorm[1][dist]
+					accum[color] += c.KingStorm[oppIx][1][dist]
 				}
 			}
 
@@ -110,7 +115,7 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 				pRank := pSq.Rank().FromPerspectiveOf(them)
 				dist := pRank - kRank
 				if dist >= 0 {
-					accum[color] += c.KingStorm[2][dist]
+					accum[color] += c.KingStorm[oppIx][2][dist]
 				}
 			}
 
@@ -238,4 +243,19 @@ func shelter(b *board.Board, color Color) (int, shelterKind) {
 	}
 
 	return int(shelter), kind
+}
+
+// oppositeCastle determines if kings are castled to opposite sides.
+//
+// Note: this function doesn't care about castling rights, or if the kings'
+// position is reached via castling move or an artificial castle. This function
+// doesn't care about the king's rank only the file the king occupies. If one
+// king is central the asnwer is false.
+func oppositeCastle(b *board.Board) bool {
+	wQueenSide := (b.Pieces[King]&b.Colors[White])&(AFileBB|BFileBB|CFileBB) != 0
+	wKingSide := (b.Pieces[King]&b.Colors[White])&(FFileBB|GFileBB|HFileBB) != 0
+	bQueenSide := (b.Pieces[King]&b.Colors[Black])&(AFileBB|BFileBB|CFileBB) != 0
+	bKingSide := (b.Pieces[King]&b.Colors[Black])&(FFileBB|GFileBB|HFileBB) != 0
+
+	return (wKingSide && bQueenSide) || (wQueenSide && bKingSide)
 }

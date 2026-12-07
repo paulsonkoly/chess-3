@@ -26,8 +26,9 @@ type CoeffSet[T ScoreType] struct {
 	SmallShelter [16]T
 	// InvalidShelter is the reduction on the king attack when in enemy territory.
 	InvalidShelter T
-	// KingStorm is the bonus pawn storming the opponent's king, per 3 files per pawn distance.
-	KingStorm [3][7]T
+	// KingStorm is the bonus pawn storming the opponent's king, per oppposite
+	// castle true/false then 3 files per pawn distance.
+	KingStorm [2][3][7]T
 	// KingAttackMagnitude encodes the importance of attacking the enemy king.
 	KingAttackMagnitude [2]T
 
