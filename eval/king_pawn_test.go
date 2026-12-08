@@ -54,6 +54,16 @@ func TestOppositeCastle(t *testing.T) {
 		{"both central", "4k3/8/8/8/8/8/8/4K3 w - - 0 1", false},
 		{"edge files opposite", "7k/8/8/8/8/8/8/K7 w - - 0 1", true},
 		{"adjacent central files", "3k4/8/8/8/8/8/8/4K3 w - - 0 1", false},
+
+		{"white A2, black G7", "8/6k1/8/8/8/8/K7/8 w - - 0 1", true},
+		{"white B2, black H7", "8/7k/8/8/8/8/1K6/8 w - - 0 1", true},
+		{"white F1, black C8", "2k5/8/8/8/8/8/8/5K2 w - - 0 1", true},
+		{"white G1, black B7", "8/1k6/8/8/8/8/8/6K1 w - - 0 1", true},
+		{"white C2, black G8", "6k1/8/8/8/8/8/2K5/8 w - - 0 1", false},
+		{"white F2, black C8", "2k5/8/8/8/8/8/5K2/8 w - - 0 1", false},
+		{"white G1, black C7", "8/2k5/8/8/8/8/8/6K1 w - - 0 1", false},
+		{"white C1, black F7", "8/5k2/8/8/8/8/8/2K5 w - - 0 1", false},
+		{"white king advanced off home ranks", "6k1/8/8/8/2K5/8/8/8 w - - 0 1", false},
 	}
 
 	for _, tt := range tests {
