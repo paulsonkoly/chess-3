@@ -245,6 +245,13 @@ func shelter(b *board.Board, color Color) (int, shelterKind) {
 	return int(shelter), kind
 }
 
+var (
+	wQueenCastle = BitBoardFromSquares(A1, B1, C1, A2, B2)
+	wKingCastle  = BitBoardFromSquares(F1, G1, H1, G2, H2)
+	bQueenCastle = BitBoardFromSquares(A8, B8, C8, A7, B7)
+	bKingCastle  = BitBoardFromSquares(F8, G8, H8, G7, H7)
+)
+
 // oppositeCastle determines if kings are castled to opposite sides.
 //
 // Note: this function doesn't care about castling rights, or if the kings'
@@ -254,10 +261,10 @@ func shelter(b *board.Board, color Color) (int, shelterKind) {
 // as they are a step closer to the centre and therefore less defensible castle
 // king squares. If one king is central the answer is false.
 func oppositeCastle(b *board.Board) bool {
-	wQueenSide := (b.Pieces[King]&b.Colors[White])&BitBoardFromSquares(A1, B1, C1, A2, B2) != 0
-	wKingSide := (b.Pieces[King]&b.Colors[White])&BitBoardFromSquares(F1, G1, H1, G2, H2) != 0
-	bQueenSide := (b.Pieces[King]&b.Colors[Black])&BitBoardFromSquares(A8, B8, C8, A7, B7) != 0
-	bKingSide := (b.Pieces[King]&b.Colors[Black])&BitBoardFromSquares(F8, G8, H8, G7, H7) != 0
+	wQueenSide := (b.Pieces[King]&b.Colors[White])&wQueenCastle != 0
+	wKingSide := (b.Pieces[King]&b.Colors[White])&wKingCastle != 0
+	bQueenSide := (b.Pieces[King]&b.Colors[Black])&bQueenCastle != 0
+	bKingSide := (b.Pieces[King]&b.Colors[Black])&bKingCastle != 0
 
 	return (wKingSide && bQueenSide) || (wQueenSide && bKingSide)
 }
