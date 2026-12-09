@@ -68,6 +68,8 @@ Usage of server:
     	number of epochs (0 disables)
   -metricsPort int
     	port for prometheus metrics endpoint (0 disables) (default 9111)
+  -numChunks int
+    	number of chunks per batch (default 16)
   -out string
     	coeff output file (default "coeffs.go")
   -port int

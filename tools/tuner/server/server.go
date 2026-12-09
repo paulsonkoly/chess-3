@@ -32,10 +32,7 @@ import (
 
 const (
 	// JobTTLInit is the initial job time to live duration in seconds.
-	JobTTLInit = 600
-	// JobQueueDepth determines how many jobs the EPD processor can produce
-	// before its stalled back.
-	JobQueueDepth    = tuning.NumChunksInBatch / 2
+	JobTTLInit       = 600
 	ResultQueueDepth = 10
 	// ClientWaitTime is the duration in ms the server waits for results before
 	// creating new jobs.
@@ -51,6 +48,7 @@ func Run(args []string) int {
 		minKPProf   string
 		minKMProf   string
 		maxEpochs   int
+		numChunks   int
 		metricsPort int
 	)
 
@@ -62,6 +60,7 @@ func Run(args []string) int {
 	sFlags.StringVar(&minKPProf, "kpprof", "", "filename for gathering cpu profiling data from the mse minimization with k")
 	sFlags.StringVar(&minKMProf, "kmprof", "", "filename for gathering mem profiling data from the mse minimization with k")
 	sFlags.IntVar(&maxEpochs, "maxEpochs", 0, "number of epochs (0 disables)")
+	sFlags.IntVar(&numChunks, "numChunks", 16, "number of chunks per batch")
 	sFlags.IntVar(&metricsPort, "metricsPort", 9111, "port for prometheus metrics endpoint (0 disables)")
 	sFlags.Parse(args)
 
@@ -76,6 +75,11 @@ func Run(args []string) int {
 		return app.ExitFailure
 	case maxEpochs == 0:
 		maxEpochs = math.MaxInt
+	}
+
+	if numChunks <= 0 {
+		slog.Error("numChunks not positive", slog.Int("numChunks", numChunks))
+		return app.ExitFailure
 	}
 
 	if metricsPort < 0 {
@@ -142,13 +146,13 @@ func Run(args []string) int {
 	slog.Info("listening for incoming connections", slog.String("host", host), slog.Int("port", port))
 	tunerReady.Set(1)
 
-	jobQueue := make(chan shim.Job, JobQueueDepth)
+	jobQueue := make(chan shim.Job, numChunks/2)
 	resultQueue := make(chan shim.Result, ResultQueueDepth)
 	shutdown := make(chan struct{})
 
 	eg.Go(func() error {
 		defer close(shutdown)
-		err := epdProcess(ctx, epdFileName, outFn, k, maxEpochs, jobQueue, resultQueue)
+		err := epdProcess(ctx, epdFileName, outFn, k, maxEpochs, numChunks, jobQueue, resultQueue)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			return fmt.Errorf("epd process: %w", err)
 		}
@@ -282,6 +286,7 @@ func epdProcess(
 	outFn string,
 	k float64,
 	maxEpochs int,
+	numChunks int,
 	jobQueue chan<- shim.Job,
 	resultQueue <-chan shim.Result,
 ) error {
@@ -347,8 +352,8 @@ func epdProcess(
 			grads := tuning.NullVector(tuning.DefaultTargets)
 
 			// gather the chunks in the batch and create server tracking structures
-			tracker := make(batchTracker, 0, tuning.NumChunksInBatch)
-			for chunk := range tuning.Chunks(batch) {
+			tracker := make(batchTracker, 0, numChunks)
+			for chunk := range tuning.Chunks(numChunks, batch) {
 				tracker = append(tracker, serverChunk{Range: chunk})
 			}
 
