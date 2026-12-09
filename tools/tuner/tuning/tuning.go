@@ -9,10 +9,6 @@ const (
 	// completion implies the coefficients update.
 	NumLinesInBatch = 200_000
 
-	// NumChunksInBatch determines how a batch is split into chunks. A chunk is a
-	// unique work item handed over to clients.
-	NumChunksInBatch = 16
-
 	// Perturbation
 	Epsilon = 0.001
 

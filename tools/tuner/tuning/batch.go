@@ -22,9 +22,15 @@ func Batches(numEntries int) iter.Seq[Range] {
 	}
 }
 
-func Chunks(batch Range) iter.Seq[Range] {
+// Chunks iterates chunks in a batch. Normally count number of chunks are
+// iterated, on small batches we keep chunk size consistent with full batches,
+// rather than keeping the number of chunks, so you might get fewer chunks on
+// the last truncated batch.
+//
+// Note: count must be positive.
+func Chunks(count int, batch Range) iter.Seq[Range] {
 	return func(yield func(Range) bool) {
-		numLinesInChunk := (NumLinesInBatch + NumChunksInBatch - 1) / NumChunksInBatch
+		numLinesInChunk := (NumLinesInBatch + count - 1) / count
 		for start := batch.Start; start < batch.End; start += numLinesInChunk {
 			end := min(start+numLinesInChunk, batch.End)
 			if !yield(Range{Start: start, End: end}) {
