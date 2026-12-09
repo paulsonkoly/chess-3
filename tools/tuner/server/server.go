@@ -146,7 +146,8 @@ func Run(args []string) int {
 	slog.Info("listening for incoming connections", slog.String("host", host), slog.Int("port", port))
 	tunerReady.Set(1)
 
-	jobQueue := make(chan shim.Job, numChunks/2)
+	// depth controls how many jobs we can produce before backpressure.
+	jobQueue := make(chan shim.Job, max(1, numChunks/2))
 	resultQueue := make(chan shim.Result, ResultQueueDepth)
 	shutdown := make(chan struct{})
 
