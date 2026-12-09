@@ -60,7 +60,7 @@ func Run(args []string) int {
 	sFlags.StringVar(&minKPProf, "kpprof", "", "filename for gathering cpu profiling data from the mse minimization with k")
 	sFlags.StringVar(&minKMProf, "kmprof", "", "filename for gathering mem profiling data from the mse minimization with k")
 	sFlags.IntVar(&maxEpochs, "maxEpochs", 0, "number of epochs (0 disables)")
-	sFlags.IntVar(&numChunks, "numChunks", 16, "number of chunks per batch")
+	sFlags.IntVar(&numChunks, "chunks", 16, "number of chunks per batch")
 	sFlags.IntVar(&metricsPort, "metricsPort", 9111, "port for prometheus metrics endpoint (0 disables)")
 	sFlags.Parse(args)
 
