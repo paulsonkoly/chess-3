@@ -35,7 +35,7 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 	}
 
 	oppIx := 0
-	if oppositeCastle(b) {
+	if wantStorm(b) {
 		oppIx = 1
 	}
 
@@ -245,25 +245,10 @@ func shelter(b *board.Board, color Color) (int, shelterKind) {
 	return int(shelter), kind
 }
 
-var (
-	wQueenCastle = BitBoardFromSquares(A1, B1, C1, A2, B2, C2)
-	wKingCastle  = BitBoardFromSquares(F1, G1, H1, F2, G2, H2)
-	bQueenCastle = BitBoardFromSquares(A8, B8, C8, A7, B7, C7)
-	bKingCastle  = BitBoardFromSquares(F8, G8, H8, F7, G7, H7)
-)
+// wantStorm determines if pawn storming is more desirable than not.
+func wantStorm(b *board.Board) bool {
+	wKing := (b.Pieces[King] & b.Colors[White]).LowestSet()
+	bKing := (b.Pieces[King] & b.Colors[Black]).LowestSet()
 
-// oppositeCastle determines if kings are castled to opposite sides.
-//
-// Note: this function doesn't care about castling rights, or if the kings'
-// position is reached via castling move or an artificial castle. Instead it
-// considers the king castled if it stands on one of a fixed set of squares:
-// the two home ranks of the king's flank. If one king is central the answer is
-// false.
-func oppositeCastle(b *board.Board) bool {
-	wQueenSide := (b.Pieces[King]&b.Colors[White])&wQueenCastle != 0
-	wKingSide := (b.Pieces[King]&b.Colors[White])&wKingCastle != 0
-	bQueenSide := (b.Pieces[King]&b.Colors[Black])&bQueenCastle != 0
-	bKingSide := (b.Pieces[King]&b.Colors[Black])&bKingCastle != 0
-
-	return (wKingSide && bQueenSide) || (wQueenSide && bKingSide)
+	return wKing.Rank() <= SecondRank && bKing.Rank() >= SeventhRank && Abs(wKing.File()-bKing.File()) >= 3
 }

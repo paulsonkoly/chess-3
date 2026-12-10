@@ -39,7 +39,7 @@ func TestShelter(t *testing.T) {
 	}
 }
 
-func TestOppositeCastle(t *testing.T) {
+func TestWantStorm(t *testing.T) {
 	tests := [...]struct {
 		name string
 		fen  string
@@ -55,12 +55,18 @@ func TestOppositeCastle(t *testing.T) {
 		{"edge files opposite", "7k/8/8/8/8/8/8/K7 w - - 0 1", true},
 		{"adjacent central files", "3k4/8/8/8/8/8/8/4K3 w - - 0 1", false},
 		{"white king advanced off home ranks", "6k1/8/8/8/2K5/8/8/8 w - - 0 1", false},
+		{"same flank two files apart", "2k5/8/8/8/8/8/8/K7 w - - 0 1", false},
+		{"opposite flanks three files apart", "5k2/8/8/8/8/8/8/2K5 w - - 0 1", true},
+		{"central at home, far flank", "7k/8/8/8/8/8/8/3K4 w - - 0 1", true},
+		{"black king advanced off home ranks", "8/8/2k5/8/8/8/8/6K1 w - - 0 1", false},
+		{"white on second rank, black home", "6k1/8/8/8/8/8/1K6/8 w - - 0 1", true},
+		{"white on third rank", "6k1/8/8/8/8/1K6/8/8 w - - 0 1", false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			b := Must(board.FromFEN(tt.fen))
-			assert.Equal(t, tt.want, oppositeCastle(b), "fen %s", tt.fen)
+			assert.Equal(t, tt.want, wantStorm(b), "fen %s", tt.fen)
 		})
 	}
 }
