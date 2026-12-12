@@ -198,7 +198,6 @@ KingStorm: [2][3][7]Score{
 		{  -47,    0,    4,   -2,   -7,  -11,  -11},
 },
 },
-KingAttackMagnitude: [2]Score{   57,   -5},
 PawnlessFlank: [2]Score{   18,  -80},
 MobilityKnight: [2][9]Score{
 	{  -58,  -44,  -37,  -30,  -23,  -17,  -10,   -1,    6},

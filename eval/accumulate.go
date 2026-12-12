@@ -50,22 +50,22 @@ func (e *Eval[T]) addPSqT(color Color, pType Piece, sq Square, c *CoeffSet[T]) {
 	e.sp[color][EG] += c.PSqT[2*ix+1][sq]
 }
 
-func (e *Eval[T]) addKingAttacks(c *CoeffSet[T]) {
+func (e *Eval[T]) addKingAttacks() {
 	wKA := e.kingAttacks[White]
 	bKA := e.kingAttacks[Black]
 
 	var t T
 	if _, ok := ((any)(t).(Score)); ok {
-		e.sp[White][MG] += T((int(max(0, wKA[MG])) * int(wKA[MG]) * int(c.KingAttackMagnitude[MG])) / 4096)
-		e.sp[Black][MG] += T((int(max(0, bKA[MG])) * int(bKA[MG]) * int(c.KingAttackMagnitude[MG])) / 4096)
-		e.sp[White][EG] += T((int(max(0, wKA[EG])) * int(wKA[EG]) * int(c.KingAttackMagnitude[EG])) / 4096)
-		e.sp[Black][EG] += T((int(max(0, bKA[EG])) * int(bKA[EG]) * int(c.KingAttackMagnitude[EG])) / 4096)
+		e.sp[White][MG] += T((int(max(0, wKA[MG])) * int(wKA[MG])) / 128)
+		e.sp[Black][MG] += T((int(max(0, bKA[MG])) * int(bKA[MG])) / 128)
+		e.sp[White][EG] += T((int(max(0, wKA[EG])) * int(wKA[EG])) / 128)
+		e.sp[Black][EG] += T((int(max(0, bKA[EG])) * int(bKA[EG])) / 128)
 		return
 	}
-	e.sp[White][MG] += (max(0, wKA[MG]) * wKA[MG] * c.KingAttackMagnitude[MG]) / 4096
-	e.sp[Black][MG] += (max(0, bKA[MG]) * bKA[MG] * c.KingAttackMagnitude[MG]) / 4096
-	e.sp[White][EG] += (max(0, wKA[EG]) * wKA[EG] * c.KingAttackMagnitude[EG]) / 4096
-	e.sp[Black][EG] += (max(0, bKA[EG]) * bKA[EG] * c.KingAttackMagnitude[EG]) / 4096
+	e.sp[White][MG] += (max(0, wKA[MG]) * wKA[MG]) / 128
+	e.sp[Black][MG] += (max(0, bKA[MG]) * bKA[MG]) / 128
+	e.sp[White][EG] += (max(0, wKA[EG]) * wKA[EG]) / 128
+	e.sp[Black][EG] += (max(0, bKA[EG]) * bKA[EG]) / 128
 }
 
 func (e *Eval[T]) addThreats(b *board.Board, c *CoeffSet[T]) {

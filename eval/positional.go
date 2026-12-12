@@ -105,7 +105,7 @@ func (e *Eval[T]) positional(b *board.Board, c *CoeffSet[T]) T {
 	e.addChecks(b, c)
 	e.addStormShelter(b, c)
 
-	e.addKingAttacks(c)
+	e.addKingAttacks()
 
 	return e.taperedScore(b)
 }

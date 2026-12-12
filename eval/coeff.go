@@ -28,8 +28,6 @@ type CoeffSet[T ScoreType] struct {
 	InvalidShelter [2]T
 	// KingStorm is the bonus pawn storming the opponent's king, per 3 files per pawn distance.
 	KingStorm [2][3][7]T
-	// KingAttackMagnitude encodes the importance of attacking the enemy king.
-	KingAttackMagnitude [2]T
 
 	// PawnlessFlank is the penalty for a king being on a pawnless flank.
 	PawnlessFlank [2]T
