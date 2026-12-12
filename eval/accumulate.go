@@ -34,7 +34,8 @@ func (e *Eval[T]) addBishopPair(b *board.Board, c *CoeffSet[T]) {
 
 func (e *Eval[T]) addKingNBAttack(color Color, pType Piece, attacks BitBoard, kingNB BitBoard, c *CoeffSet[T]) {
 	if kingNB&attacks != 0 {
-		e.kingAttacks[color] += c.KingAttackPieces[pType-Knight]
+		e.kingAttacks[color][MG] += c.KingAttackPieces[MG][pType-Knight]
+		e.kingAttacks[color][EG] += c.KingAttackPieces[EG][pType-Knight]
 	}
 }
 
@@ -55,16 +56,16 @@ func (e *Eval[T]) addKingAttacks(c *CoeffSet[T]) {
 
 	var t T
 	if _, ok := ((any)(t).(Score)); ok {
-		e.sp[White][MG] += T((int(max(0, wKA)) * int(wKA) * int(c.KingAttackMagnitude[MG])) / 4096)
-		e.sp[Black][MG] += T((int(max(0, bKA)) * int(bKA) * int(c.KingAttackMagnitude[MG])) / 4096)
-		e.sp[White][EG] += T((int(max(0, wKA)) * int(wKA) * int(c.KingAttackMagnitude[EG])) / 4096)
-		e.sp[Black][EG] += T((int(max(0, bKA)) * int(bKA) * int(c.KingAttackMagnitude[EG])) / 4096)
+		e.sp[White][MG] += T((int(max(0, wKA[MG])) * int(wKA[MG]) * int(c.KingAttackMagnitude[MG])) / 4096)
+		e.sp[Black][MG] += T((int(max(0, bKA[MG])) * int(bKA[MG]) * int(c.KingAttackMagnitude[MG])) / 4096)
+		e.sp[White][EG] += T((int(max(0, wKA[EG])) * int(wKA[EG]) * int(c.KingAttackMagnitude[EG])) / 4096)
+		e.sp[Black][EG] += T((int(max(0, bKA[EG])) * int(bKA[EG]) * int(c.KingAttackMagnitude[EG])) / 4096)
 		return
 	}
-	e.sp[White][MG] += (max(0, wKA) * wKA * c.KingAttackMagnitude[MG]) / 4096
-	e.sp[Black][MG] += (max(0, bKA) * bKA * c.KingAttackMagnitude[MG]) / 4096
-	e.sp[White][EG] += (max(0, wKA) * wKA * c.KingAttackMagnitude[EG]) / 4096
-	e.sp[Black][EG] += (max(0, bKA) * bKA * c.KingAttackMagnitude[EG]) / 4096
+	e.sp[White][MG] += (max(0, wKA[MG]) * wKA[MG] * c.KingAttackMagnitude[MG]) / 4096
+	e.sp[Black][MG] += (max(0, bKA[MG]) * bKA[MG] * c.KingAttackMagnitude[MG]) / 4096
+	e.sp[White][EG] += (max(0, wKA[EG]) * wKA[EG] * c.KingAttackMagnitude[EG]) / 4096
+	e.sp[Black][EG] += (max(0, bKA[EG]) * bKA[EG] * c.KingAttackMagnitude[EG]) / 4096
 }
 
 func (e *Eval[T]) addThreats(b *board.Board, c *CoeffSet[T]) {
@@ -120,29 +121,37 @@ func (e *Eval[T]) addChecks(b *board.Board, c *CoeffSet[T]) {
 		eKAttack := eKBRays | eKRRays
 		checks := e.attacks[color][Queen] & eKAttack & ^b.Colors[color]
 
-		e.kingAttacks[color] += c.SafeChecks[Queen-Knight] * T((checks &^ eCover).Count())
-		e.kingAttacks[color] += c.UnsafeChecks[Queen-Knight] * T((checks & eCover).Count())
+		e.kingAttacks[color][MG] += c.SafeChecks[MG][Queen-Knight] * T((checks &^ eCover).Count())
+		e.kingAttacks[color][EG] += c.SafeChecks[EG][Queen-Knight] * T((checks &^ eCover).Count())
+		e.kingAttacks[color][MG] += c.UnsafeChecks[MG][Queen-Knight] * T((checks & eCover).Count())
+		e.kingAttacks[color][EG] += c.UnsafeChecks[EG][Queen-Knight] * T((checks & eCover).Count())
 
 		// Rook
 		eKAttack = eKRRays
 		checks = e.attacks[color][Rook] & eKAttack & ^b.Colors[color]
 
-		e.kingAttacks[color] += c.SafeChecks[Rook-Knight] * T((checks &^ eCover).Count())
-		e.kingAttacks[color] += c.UnsafeChecks[Rook-Knight] * T((checks & eCover).Count())
+		e.kingAttacks[color][MG] += c.SafeChecks[MG][Rook-Knight] * T((checks &^ eCover).Count())
+		e.kingAttacks[color][EG] += c.SafeChecks[EG][Rook-Knight] * T((checks &^ eCover).Count())
+		e.kingAttacks[color][MG] += c.UnsafeChecks[MG][Rook-Knight] * T((checks & eCover).Count())
+		e.kingAttacks[color][EG] += c.UnsafeChecks[EG][Rook-Knight] * T((checks & eCover).Count())
 
 		// Bishop
 		eKAttack = eKBRays
 		checks = e.attacks[color][Bishop] & eKAttack & ^b.Colors[color]
 
-		e.kingAttacks[color] += c.SafeChecks[Bishop-Knight] * T((checks &^ eCover).Count())
-		e.kingAttacks[color] += c.UnsafeChecks[Bishop-Knight] * T((checks & eCover).Count())
+		e.kingAttacks[color][MG] += c.SafeChecks[MG][Bishop-Knight] * T((checks &^ eCover).Count())
+		e.kingAttacks[color][EG] += c.SafeChecks[EG][Bishop-Knight] * T((checks &^ eCover).Count())
+		e.kingAttacks[color][MG] += c.UnsafeChecks[MG][Bishop-Knight] * T((checks & eCover).Count())
+		e.kingAttacks[color][EG] += c.UnsafeChecks[EG][Bishop-Knight] * T((checks & eCover).Count())
 
 		// Knight
 		eKAttack = attacks.KnightMoves(e.kings[color.Flip()].sq)
 		checks = e.attacks[color][Knight] & eKAttack & ^b.Colors[color]
 
-		e.kingAttacks[color] += c.SafeChecks[0] * T((checks &^ eCover).Count())
-		e.kingAttacks[color] += c.UnsafeChecks[0] * T((checks & eCover).Count())
+		e.kingAttacks[color][MG] += c.SafeChecks[MG][0] * T((checks &^ eCover).Count())
+		e.kingAttacks[color][EG] += c.SafeChecks[EG][0] * T((checks &^ eCover).Count())
+		e.kingAttacks[color][MG] += c.UnsafeChecks[MG][0] * T((checks & eCover).Count())
+		e.kingAttacks[color][EG] += c.UnsafeChecks[EG][0] * T((checks & eCover).Count())
 	}
 }
 

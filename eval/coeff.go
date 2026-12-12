@@ -13,21 +13,21 @@ type CoeffSet[T ScoreType] struct {
 	TempoBonus [2]T
 
 	// KingAttackPieces is the bonus per piece type if piece is attacking a square in the enemy king's neighborhood.
-	KingAttackPieces [4]T
+	KingAttackPieces [2][4]T
 	// SafeChecks is the bonus per piece type for being able to give a safe check.
-	SafeChecks [4]T
+	SafeChecks [2][4]T
 	// UnsafeChecks is the bonus per piece type for being able to give an unsafe check.
-	UnsafeChecks [4]T
+	UnsafeChecks [2][4]T
 	// KingOpenFile is the bonus for enemy king missing shelter pawn, per 3 files.
-	KingOpenFile [3]T
+	KingOpenFile [2][3]T
 	// Shelter is the reduction on the king attack indexed by the formation of the sheltering pawns.
-	Shelter [64]T
+	Shelter [2][64]T
 	// SmallShelter is the reduction on the king attack when on edge file indexed by the formation of the sheltering pawns.
-	SmallShelter [16]T
+	SmallShelter [2][16]T
 	// InvalidShelter is the reduction on the king attack when in enemy territory.
-	InvalidShelter T
+	InvalidShelter [2]T
 	// KingStorm is the bonus pawn storming the opponent's king, per 3 files per pawn distance.
-	KingStorm [3][7]T
+	KingStorm [2][3][7]T
 	// KingAttackMagnitude encodes the importance of attacking the enemy king.
 	KingAttackMagnitude [2]T
 
