@@ -17,7 +17,7 @@ const (
 type Eval[T ScoreType] struct {
 	sp            [Colors][Phases]T
 	scaleFactor   [Colors]T
-	kingAttacks   [Colors]T
+	kingAttacks   [Colors][Phases]T
 	attacks       [Colors][Pieces]BitBoard
 	cover         [Colors]BitBoard
 	pawns         [Colors]Pawns

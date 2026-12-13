@@ -9,14 +9,14 @@ const PawnKingCacheSize = 16 * 1024
 
 type PawnKingCache struct {
 	hash  board.Hash
-	accum [Colors]Score
+	accum [Colors][Phases]Score
 }
 
 func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 	var (
 		t     T
 		hash  board.Hash
-		accum [2]T
+		accum [Colors][Phases]T
 	)
 
 	// It is not possible to cache in the tuner as the coeffs are changing, thus
@@ -28,8 +28,10 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 
 		if e.pawnKingCache[hash%PawnKingCacheSize].hash == hash {
 			entry := &e.pawnKingCache[hash%PawnKingCacheSize].accum
-			e.kingAttacks[White] += T(entry[White])
-			e.kingAttacks[Black] += T(entry[Black])
+			e.kingAttacks[White][MG] += T(entry[White][MG])
+			e.kingAttacks[White][EG] += T(entry[White][EG])
+			e.kingAttacks[Black][MG] += T(entry[Black][MG])
+			e.kingAttacks[Black][EG] += T(entry[Black][EG])
 			return
 		}
 	}
@@ -43,13 +45,16 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 		switch shelterIx, shelterKind := shelter(b, them); shelterKind {
 
 		case invalidShelter:
-			accum[color] -= c.InvalidShelter
+			accum[color][MG] -= c.InvalidShelter[MG]
+			accum[color][EG] -= c.InvalidShelter[EG]
 
 		case smallShelter:
-			accum[color] -= c.SmallShelter[shelterIx]
+			accum[color][MG] -= c.SmallShelter[MG][shelterIx]
+			accum[color][EG] -= c.SmallShelter[EG][shelterIx]
 
 		case normalShelter:
-			accum[color] -= c.Shelter[shelterIx]
+			accum[color][MG] -= c.Shelter[MG][shelterIx]
+			accum[color][EG] -= c.Shelter[EG][shelterIx]
 		}
 
 		frontLine := e.pawns[color].frontline
@@ -71,12 +76,14 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 				pRank := pSq.Rank().FromPerspectiveOf(them)
 				dist := pRank - kRank
 				if dist >= 0 {
-					accum[color] += c.KingStorm[0][dist]
+					accum[color][MG] += c.KingStorm[MG][0][dist]
+					accum[color][EG] += c.KingStorm[EG][0][dist]
 				}
 			}
 
 			if theirPawns&fileBB == 0 {
-				accum[color] += c.KingOpenFile[0]
+				accum[color][MG] += c.KingOpenFile[MG][0]
+				accum[color][EG] += c.KingOpenFile[EG][0]
 			}
 		}
 
@@ -89,12 +96,14 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 				pRank := pSq.Rank().FromPerspectiveOf(them)
 				dist := pRank - kRank
 				if dist >= 0 {
-					accum[color] += c.KingStorm[1][dist]
+					accum[color][MG] += c.KingStorm[MG][1][dist]
+					accum[color][EG] += c.KingStorm[EG][1][dist]
 				}
 			}
 
 			if theirPawns&fileBB == 0 {
-				accum[color] += c.KingOpenFile[1]
+				accum[color][MG] += c.KingOpenFile[MG][1]
+				accum[color][EG] += c.KingOpenFile[EG][1]
 			}
 		}
 
@@ -110,23 +119,29 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 				pRank := pSq.Rank().FromPerspectiveOf(them)
 				dist := pRank - kRank
 				if dist >= 0 {
-					accum[color] += c.KingStorm[2][dist]
+					accum[color][MG] += c.KingStorm[MG][2][dist]
+					accum[color][EG] += c.KingStorm[EG][2][dist]
 				}
 			}
 
 			if theirPawns&fileBB == 0 {
-				accum[color] += c.KingOpenFile[2]
+				accum[color][MG] += c.KingOpenFile[MG][2]
+				accum[color][EG] += c.KingOpenFile[EG][2]
 			}
 		}
 	}
 
-	e.kingAttacks[White] += accum[White]
-	e.kingAttacks[Black] += accum[Black]
+	e.kingAttacks[White][MG] += accum[White][MG]
+	e.kingAttacks[White][EG] += accum[White][EG]
+	e.kingAttacks[Black][MG] += accum[Black][MG]
+	e.kingAttacks[Black][EG] += accum[Black][EG]
 
 	if _, ok := any(t).(Score); ok {
 		e.pawnKingCache[hash%PawnKingCacheSize].hash = hash
-		e.pawnKingCache[hash%PawnKingCacheSize].accum[White] = Score(accum[White])
-		e.pawnKingCache[hash%PawnKingCacheSize].accum[Black] = Score(accum[Black])
+		e.pawnKingCache[hash%PawnKingCacheSize].accum[White][MG] = Score(accum[White][MG])
+		e.pawnKingCache[hash%PawnKingCacheSize].accum[White][EG] = Score(accum[White][EG])
+		e.pawnKingCache[hash%PawnKingCacheSize].accum[Black][MG] = Score(accum[Black][MG])
+		e.pawnKingCache[hash%PawnKingCacheSize].accum[Black][EG] = Score(accum[Black][EG])
 	}
 }
 

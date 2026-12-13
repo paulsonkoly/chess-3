@@ -30,7 +30,7 @@ var DefaultTargets = []string{
 	"TempoBonus",
 	"MobilityKnight", "MobilityBishop", "MobilityRook",
 	"Shelter", "SmallShelter", "InvalidShelter", "KingStorm",
-	"KingAttackPieces", "SafeChecks", "UnsafeChecks", "KingOpenFile", "KingAttackMagnitude",
+	"KingAttackPieces", "SafeChecks", "UnsafeChecks", "KingOpenFile",
 	"ProtectedPasser", "PasserKingDist", "PasserRank", "DoubledPawns", "IsolatedPawns", "Phalanx",
 	"Threats", "SafePawnThreats",
 	"KnightOutpost", "KnightBehindPawn",
