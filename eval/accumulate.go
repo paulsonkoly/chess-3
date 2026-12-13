@@ -54,8 +54,8 @@ func (e *Eval[T]) addKingAttacks() {
 	wKA := e.kingAttacks[White]
 	bKA := e.kingAttacks[Black]
 
-	e.sp[White][EG] += wKA[EG] / 128
-	e.sp[Black][EG] += bKA[EG] / 128
+	e.sp[White][EG] += wKA[EG]
+	e.sp[Black][EG] += bKA[EG]
 
 	var t T
 	if _, ok := ((any)(t).(Score)); ok {
