@@ -332,10 +332,8 @@ func epdProcess(
 		return fmt.Errorf("epd file open: %w", err)
 	}
 
-	numBatches := 0
-	for range tuning.Batches(chunker.LineCount()) {
-		numBatches++
-	}
+	numBatches := (chunker.LineCount() + tuning.NumLinesInBatch - 1) / tuning.NumLinesInBatch
+	chunkSize := (tuning.NumLinesInBatch + numChunks - 1) / numChunks
 	tunerBatchesPerEpoch.Set(float64(numBatches))
 
 	for epoch := 1; epoch <= maxEpochs; {
@@ -346,7 +344,9 @@ func epdProcess(
 		tunerEpochProgressRatio.Set(0)
 		epochCoeffs := slices.Clone(coeffs.VectorToSlice())
 
-		for batch := range tuning.Batches(chunker.LineCount()) {
+		batches := tuning.RangeUpTo(chunker.LineCount())
+
+		for batch := range batches.Slices(tuning.NumLinesInBatch) {
 			slog.Info("batch update", slog.Int("start", batch.Start), slog.Int("end", batch.End))
 			batchStart := time.Now()
 
@@ -354,7 +354,7 @@ func epdProcess(
 
 			// gather the chunks in the batch and create server tracking structures
 			tracker := make(batchTracker, 0, numChunks)
-			for chunk := range tuning.Chunks(numChunks, batch) {
+			for chunk := range batch.Slices(chunkSize) {
 				tracker = append(tracker, serverChunk{Range: chunk})
 			}
 
