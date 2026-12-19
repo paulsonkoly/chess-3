@@ -1,0 +1,134 @@
+package transform
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"strings"
+
+	"github.com/paulsonkoly/chess-3/tools/evalgen/parsed"
+)
+
+type Pragma struct{}
+
+func (p Pragma) Transform(forest *parsed.Forest) error {
+	for filename, file := range forest.Trees {
+		if err := transformFile(file); err != nil {
+			return fmt.Errorf("%s: %w", filename, err)
+		}
+	}
+	return nil
+}
+
+type pragmaRange struct {
+	start token.Pos
+	end   token.Pos
+}
+
+func pragmaRanges(comments []*ast.CommentGroup) ([]pragmaRange, error) {
+	var ranges []pragmaRange
+	var off *ast.Comment
+
+	for _, group := range comments {
+		for _, comment := range group.List {
+			switch strings.TrimSpace(comment.Text) {
+			case "// tuner:off":
+				if off != nil {
+					return nil, fmt.Errorf("nested tuner:off")
+				}
+				off = comment
+
+			case "// tuner:on":
+				if off == nil {
+					return nil, fmt.Errorf("tuner:on without tuner:off")
+				}
+
+				ranges = append(ranges, pragmaRange{
+					start: off.Pos(),
+					end:   comment.End(),
+				})
+				off = nil
+			}
+		}
+	}
+
+	if off != nil {
+		return nil, fmt.Errorf("unclosed tuner:off")
+	}
+
+	return ranges, nil
+}
+
+func inRange(pos token.Pos, ranges []pragmaRange) bool {
+	for _, r := range ranges {
+		if pos > r.start && pos < r.end {
+			return true
+		}
+	}
+	return false
+}
+
+func transformFile(file *ast.File) error {
+	// Collect pragma ranges from the file's comments.
+	ranges, err := pragmaRanges(file.Comments)
+	if err != nil {
+		return err
+	}
+
+	// Filter top-level declarations.
+	var decls []ast.Decl
+	for _, decl := range file.Decls {
+		if !inRange(decl.Pos(), ranges) {
+			decls = append(decls, decl)
+		}
+	}
+	file.Decls = decls
+
+	// Filter statements in every block.
+	ast.Inspect(file, func(n ast.Node) bool {
+		block, ok := n.(*ast.BlockStmt)
+		if !ok {
+			return true
+		}
+
+		var stmts []ast.Stmt
+		for _, stmt := range block.List {
+			if !inRange(stmt.Pos(), ranges) {
+				stmts = append(stmts, stmt)
+			}
+		}
+		block.List = stmts
+
+		return true
+	})
+
+	// Remove pragma comments and comments inside removed regions.
+	var comments []*ast.CommentGroup
+
+	for _, group := range file.Comments {
+		var kept []*ast.Comment
+
+		for _, comment := range group.List {
+			if !isTunerPragma(comment) && !inRange(comment.Pos(), ranges) {
+				kept = append(kept, comment)
+			}
+		}
+
+		if len(kept) > 0 {
+			group.List = kept
+			comments = append(comments, group)
+		}
+	}
+
+	file.Comments = comments
+
+	return nil
+}
+
+func isTunerPragma(comment *ast.Comment) bool {
+	switch strings.TrimSpace(comment.Text) {
+	case "// tuner:off", "// tuner:on":
+		return true
+	}
+	return false
+}

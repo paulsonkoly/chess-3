@@ -14,6 +14,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/paulsonkoly/chess-3/tools/evalgen/parsed"
+	"github.com/paulsonkoly/chess-3/tools/evalgen/transform"
 )
 
 func main() {
@@ -34,18 +37,18 @@ func main() {
 		panic(err)
 	}
 
+	transforms := []Transformer{transform.Pragma{}}
+	for _, transform := range transforms {
+		transform.Transform(forest)
+	}
+
 	if err = writeOutput(outputDir, forest); err != nil {
 		panic(err)
 	}
 }
 
-type Forest struct {
-	fset  *token.FileSet
-	trees map[string]*ast.File
-}
-
-func loadInput(inputDir string) (*Forest, error) {
-	forest := Forest{fset: token.NewFileSet(), trees: make(map[string]*ast.File)}
+func loadInput(inputDir string) (*parsed.Forest, error) {
+	forest := parsed.Forest{FSet: token.NewFileSet(), Trees: make(map[string]*ast.File)}
 
 	if err := loadDir(inputDir, "", &forest); err != nil {
 		return nil, err
@@ -54,7 +57,7 @@ func loadInput(inputDir string) (*Forest, error) {
 	return &forest, nil
 }
 
-func loadDir(evalPkgPath, subDir string, forest *Forest) error {
+func loadDir(evalPkgPath, subDir string, forest *parsed.Forest) error {
 	dir := filepath.Join(evalPkgPath, subDir)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -77,12 +80,12 @@ func loadDir(evalPkgPath, subDir string, forest *Forest) error {
 			continue
 		}
 
-		tree, err := parser.ParseFile(forest.fset, filename, nil, parser.ParseComments)
+		tree, err := parser.ParseFile(forest.FSet, filename, nil, parser.ParseComments)
 		if err != nil {
 			return fmt.Errorf("input error (%s) %w", filename, err)
 		}
 
-		forest.trees[truncname] = tree
+		forest.Trees[truncname] = tree
 
 		fmt.Printf("Package: %s File: %s\n", tree.Name.Name, filename)
 
@@ -98,15 +101,15 @@ func loadDir(evalPkgPath, subDir string, forest *Forest) error {
 	return nil
 }
 
-func writeOutput(outputDir string, forest *Forest) error {
-	for truncname, tree := range forest.trees {
+func writeOutput(outputDir string, forest *parsed.Forest) error {
+	for truncname, tree := range forest.Trees {
 		filename := filepath.Join(outputDir, truncname)
 		dirname := filepath.Dir(filename)
 
 		stat, err := os.Stat(dirname)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
-				if err := os.Mkdir(dirname, os.ModeDir|0o770); err != nil {
+				if err := os.MkdirAll(dirname, os.ModeDir|0o770); err != nil {
 					return fmt.Errorf("output error *%s) %w", outputDir, err)
 				}
 			} else {
@@ -124,11 +127,15 @@ func writeOutput(outputDir string, forest *Forest) error {
 		}
 		defer out.Close()
 
-		err = format.Node(out, forest.fset, tree)
+		err = format.Node(out, forest.FSet, tree)
 
 		if err != nil {
 			return fmt.Errorf("output error (%s) %w", filename, err)
 		}
 	}
 	return nil
+}
+
+type Transformer interface {
+	Transform(forest *parsed.Forest) error
 }

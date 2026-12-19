@@ -5,6 +5,8 @@ import (
 	. "github.com/paulsonkoly/chess-3/chess"
 )
 
+// tuner:off
+
 const PawnKingCacheSize = 16 * 1024
 
 type PawnKingCache struct {
@@ -12,15 +14,18 @@ type PawnKingCache struct {
 	accum [Colors][Phases]Score
 }
 
+// tuner:on
+
 func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
+	var accum [Colors][Phases]T
+
+	// tuner:off
+	// It is not possible to cache in the tuner as the coeffs are changing, thus
+	// score always needs recomputing.
 	var (
 		t     T
 		hash  board.Hash
-		accum [Colors][Phases]T
 	)
-
-	// It is not possible to cache in the tuner as the coeffs are changing, thus
-	// score always needs recomputing.
 	if _, ok := any(t).(Score); ok {
 		wKHash := board.PiecesRand[White][King][e.kings[White].sq]
 		bKHash := board.PiecesRand[Black][King][e.kings[Black].sq]
@@ -35,6 +40,7 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 			return
 		}
 	}
+	// tuner:on
 
 	for color := range Colors {
 		them := color.Flip()
@@ -136,6 +142,7 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 	e.kingAttacks[Black][MG] += accum[Black][MG]
 	e.kingAttacks[Black][EG] += accum[Black][EG]
 
+	// tuner:off
 	if _, ok := any(t).(Score); ok {
 		e.pawnKingCache[hash%PawnKingCacheSize].hash = hash
 		e.pawnKingCache[hash%PawnKingCacheSize].accum[White][MG] = Score(accum[White][MG])
@@ -143,6 +150,7 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 		e.pawnKingCache[hash%PawnKingCacheSize].accum[Black][MG] = Score(accum[Black][MG])
 		e.pawnKingCache[hash%PawnKingCacheSize].accum[Black][EG] = Score(accum[Black][EG])
 	}
+	// tuner:on
 }
 
 type shelterKind byte
