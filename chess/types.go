@@ -1,49 +1,10 @@
 package chess
 
-import (
-	"fmt"
-)
-
 const StartPosFEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
 type Depth int8
 
 const MaxPlies = 64
-
-// ScoreType defines the evaluation result type. The engine uses int16 for
-// score type, as defined in types. The tuner uses float64.
-type ScoreType interface{ Score | float64 }
-
-type Score int16
-
-const (
-	Inf = Score(10_000)  // Inf is the checkmate score.
-	Inv = Score(-11_000) // Inv is an invalid score. It is guaranteed to be less than any valid scores.
-)
-
-func (s Score) IsMate() bool {
-	return s <= -Inf+MaxPlies || s >= Inf-MaxPlies
-}
-
-func (s Score) String() string {
-	if s == Inv {
-		return "Inv"
-	}
-
-	a := Abs(s)
-	if a >= Inf-MaxPlies {
-		diff := Inf - a
-		sign := ""
-
-		if s < 0 {
-			sign = "-"
-		}
-
-		return fmt.Sprintf("mate %s%d", sign, (diff+1)/2)
-	}
-
-	return fmt.Sprintf("cp %d", s)
-}
 
 type Side byte
 

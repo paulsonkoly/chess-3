@@ -15,22 +15,16 @@ const (
 // Blend is game phase.
 var Blend = [...]int{0, 0, 1, 1, 2, 4, 0}
 
-func (e *Eval[T]) scaledScore(b *board.Board) T {
+func (e *Eval) scaledScore(b *board.Board) Score {
 	// drawishness applied to EG score
-	var t T
-	if _, ok := ((any)(t)).(Score); ok {
-		e.sp[White][EG] = T(int(e.sp[White][EG]) * int(e.scaleFactor[White]) / MaxScaleFactor)
-		e.sp[Black][EG] = T(int(e.sp[Black][EG]) * int(e.scaleFactor[Black]) / MaxScaleFactor)
-	} else {
-		e.sp[White][EG] = e.sp[White][EG] * e.scaleFactor[White] / MaxScaleFactor
-		e.sp[Black][EG] = e.sp[Black][EG] * e.scaleFactor[Black] / MaxScaleFactor
-	}
+	e.sp[White][EG] = LowerScore(LiftScore(e.sp[White][EG]) * LiftScore(e.scaleFactor[White]) / MaxScaleFactor)
+	e.sp[Black][EG] = LowerScore(LiftScore(e.sp[Black][EG]) * LiftScore(e.scaleFactor[Black]) / MaxScaleFactor)
 	egScore := e.sp[b.STM][EG] - e.sp[b.STM.Flip()][EG]
 
 	return egScore
 }
 
-func (e *Eval[T]) taperedScore(b *board.Board) T {
+func (e *Eval) taperedScore(b *board.Board) Score {
 	mgScore := e.sp[b.STM][MG] - e.sp[b.STM.Flip()][MG]
 	egScore := e.scaledScore(b)
 
@@ -44,13 +38,13 @@ func (e *Eval[T]) taperedScore(b *board.Board) T {
 
 	if _, ok := (any(mgScore)).(Score); ok {
 		v := int(mgScore)*mgPhase + int(egScore)*egPhase
-		return T(v / MaxBlend)
+		return Score(v / MaxBlend)
 	}
 
-	v := mgScore*T(mgPhase) + egScore*T(egPhase)
+	v := mgScore*Score(mgPhase) + egScore*Score(egPhase)
 	return v / MaxBlend
 }
 
-func (e *Eval[T]) endgameScore(b *board.Board) T {
+func (e *Eval) endgameScore(b *board.Board) Score {
 	return e.sp[b.STM][EG] - e.sp[b.STM.Flip()][EG]
 }

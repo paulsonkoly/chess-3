@@ -9,7 +9,7 @@ import (
 )
 
 //nolint:goimports,gofmt,lll
-var Coefficients = CoeffSet[Score]{
+var Coefficients = CoeffSet{
 PSqT: [12][64]Score{
 	{
 		   0,    0,    0,    0,    0,    0,    0,    0,

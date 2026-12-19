@@ -35,7 +35,7 @@ func TestOutposts(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			b := Must(board.FromFEN(tt.fen))
-			e := New[Score]()
+			e := New()
 			e.Score(b, &Coefficients)
 
 			assert.Equal(t, tt.want, e.outposts(tt.color), "fen %s color %v", tt.fen, tt.color)
@@ -66,7 +66,7 @@ func TestPassers(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			b := Must(board.FromFEN(tt.fen))
-			e := New[Score]()
+			e := New()
 			e.pawns[White].calc(b, White)
 			e.pawns[Black].calc(b, Black)
 
@@ -104,7 +104,7 @@ func TestDoubledPawns(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			b := Must(board.FromFEN(tt.fen))
-			e := New[Score]()
+			e := New()
 			e.pawns[White].calc(b, White)
 			e.pawns[Black].calc(b, Black)
 
@@ -141,7 +141,7 @@ func TestIsolatedPawns(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			b := Must(board.FromFEN(tt.fen))
-			e := New[Score]()
+			e := New()
 			e.pawns[White].calc(b, White)
 			e.pawns[Black].calc(b, Black)
 

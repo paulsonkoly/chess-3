@@ -28,39 +28,34 @@ type PawnCache struct {
 	accum [Colors][Phases]Score
 }
 
-func (e *Eval[T]) addPawns(b *board.Board, c *CoeffSet[T]) {
+func (e *Eval) addPawns(b *board.Board, c *CoeffSet) {
 	e.addPassers(b, c)
 
-	var accum [Colors][Phases]T
+	var accum [Colors][Phases]Score
 
 	// tuner:off
-	var (
-		t    T
-		hash board.Hash
-	)
+	var hash board.Hash
 
-	if _, ok := any(t).(Score); ok {
-		hash = b.Hashes().Pawn
+	hash = b.Hashes().Pawn
 
-		if e.pawnCache[hash%PawnCacheSize].hash == hash {
-			entry := &e.pawnCache[hash%PawnCacheSize].accum
-			e.sp[White][MG] += T(entry[White][MG])
-			e.sp[White][EG] += T(entry[White][EG])
-			e.sp[Black][MG] += T(entry[Black][MG])
-			e.sp[Black][EG] += T(entry[Black][EG])
-			return
-		}
+	if e.pawnCache[hash%PawnCacheSize].hash == hash {
+		entry := &e.pawnCache[hash%PawnCacheSize].accum
+		e.sp[White][MG] += Score(entry[White][MG])
+		e.sp[White][EG] += Score(entry[White][EG])
+		e.sp[Black][MG] += Score(entry[Black][MG])
+		e.sp[Black][EG] += Score(entry[Black][EG])
+		return
 	}
 	// tuner:on
 
 	for color := range Colors {
 		pawns := b.Colors[color] & b.Pieces[Pawn]
 
-		dblCnt := T(e.doubledPawns(pawns, color).Count())
+		dblCnt := Score(e.doubledPawns(pawns, color).Count())
 		accum[color][MG] += c.DoubledPawns[MG] * dblCnt
 		accum[color][EG] += c.DoubledPawns[EG] * dblCnt
 
-		isoCnt := T(e.isolatedPawns(pawns, color).Count())
+		isoCnt := Score(e.isolatedPawns(pawns, color).Count())
 		accum[color][MG] += c.IsolatedPawns[MG] * isoCnt
 		accum[color][EG] += c.IsolatedPawns[EG] * isoCnt
 
@@ -108,17 +103,15 @@ func (e *Eval[T]) addPawns(b *board.Board, c *CoeffSet[T]) {
 	e.sp[Black][EG] += accum[Black][EG]
 
 	// tuner:off
-	if _, ok := any(t).(Score); ok {
-		e.pawnCache[hash%PawnCacheSize].hash = hash
-		e.pawnCache[hash%PawnCacheSize].accum[White][MG] = Score(accum[White][MG])
-		e.pawnCache[hash%PawnCacheSize].accum[White][EG] = Score(accum[White][EG])
-		e.pawnCache[hash%PawnCacheSize].accum[Black][MG] = Score(accum[Black][MG])
-		e.pawnCache[hash%PawnCacheSize].accum[Black][EG] = Score(accum[Black][EG])
-	}
+	e.pawnCache[hash%PawnCacheSize].hash = hash
+	e.pawnCache[hash%PawnCacheSize].accum[White][MG] = Score(accum[White][MG])
+	e.pawnCache[hash%PawnCacheSize].accum[White][EG] = Score(accum[White][EG])
+	e.pawnCache[hash%PawnCacheSize].accum[Black][MG] = Score(accum[Black][MG])
+	e.pawnCache[hash%PawnCacheSize].accum[Black][EG] = Score(accum[Black][EG])
 	// tuner:on
 }
 
-func (e *Eval[T]) addPassers(b *board.Board, c *CoeffSet[T]) {
+func (e *Eval) addPassers(b *board.Board, c *CoeffSet) {
 	// KPR, KPNB
 	if b.Pieces[Knight]|b.Pieces[Bishop]|b.Pieces[Queen] == 0 || b.Pieces[Rook]|b.Pieces[Queen] == 0 {
 
@@ -133,34 +126,34 @@ func (e *Eval[T]) addPassers(b *board.Board, c *CoeffSet[T]) {
 
 				kingDist := Chebyshev(qSq, e.kings[color.Flip()].sq) - Chebyshev(qSq, e.kings[color].sq)
 
-				e.sp[color][MG] += c.PasserKingDist[MG] * T(kingDist)
-				e.sp[color][EG] += c.PasserKingDist[EG] * T(kingDist)
+				e.sp[color][MG] += c.PasserKingDist[MG] * Score(kingDist)
+				e.sp[color][EG] += c.PasserKingDist[EG] * Score(kingDist)
 			}
 		}
 	}
 }
 
 // passers are pawns not stoppable by enemy pawns without them changing file.
-func (e *Eval[T]) passers(color Color) BitBoard {
+func (e *Eval) passers(color Color) BitBoard {
 	return e.pawns[color].frontline & ^(e.pawns[color.Flip()].frontspan | (e.pawns[color.Flip()].cover))
 }
 
 // doubledPawns are pawns that have a friendly further advanced pawn on the same file.
-func (e *Eval[T]) doubledPawns(pawns BitBoard, color Color) BitBoard {
+func (e *Eval) doubledPawns(pawns BitBoard, color Color) BitBoard {
 	return pawns &^ e.pawns[color].frontline
 }
 
 // isolatedPawns are pawns not having any friendly pawn on adjacent files.
-func (e *Eval[T]) isolatedPawns(pawns BitBoard, color Color) BitBoard {
+func (e *Eval) isolatedPawns(pawns BitBoard, color Color) BitBoard {
 	return pawns &^ e.pawns[color].neighbourF
 }
 
 // outposts are squares defended by our pawns and not attackable by any enemy pawn.
-func (e *Eval[T]) outposts(color Color) BitBoard {
+func (e *Eval) outposts(color Color) BitBoard {
 	return ^e.pawns[color.Flip()].cover & e.attacks[color][Pawn]
 }
 
-func (e *Eval[T]) addPawnlessFlank(b *board.Board, c *CoeffSet[T]) {
+func (e *Eval) addPawnlessFlank(b *board.Board, c *CoeffSet) {
 	pawns := b.Pieces[Pawn]
 	for color := range Colors {
 		if FileCluster(e.kings[color].sq.File())&pawns == 0 {

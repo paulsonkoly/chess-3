@@ -26,7 +26,7 @@ func TestEvalCacheTransparency(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			b := Must(board.FromFEN(tt.base))
 			other := Must(board.FromFEN(tt.variant))
-			e := New[Score]()
+			e := New()
 
 			baseline := e.Score(b, &Coefficients)
 

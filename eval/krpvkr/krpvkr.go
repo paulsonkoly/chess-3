@@ -8,7 +8,7 @@ import (
 )
 
 // ScaleFactor returns the drawishness of a krpvkr position in 0..MaxScaleFactor range.
-func ScaleFactor[T ScoreType](b *board.Board) T {
+func ScaleFactor(b *board.Board) Score {
 	// feature classifier with a depth-12 decesion tree
 	// https://en.wikipedia.org/wiki/Decision_tree_learning
 	f := features(b)
@@ -17,7 +17,7 @@ func ScaleFactor[T ScoreType](b *board.Board) T {
 	for {
 		n := nodes[node]
 		if n.featureIx < 0 {
-			return T(scaleFactors[node])
+			return Score(scaleFactors[node])
 		}
 		if f[n.featureIx] <= n.cutoff {
 			node = n.left

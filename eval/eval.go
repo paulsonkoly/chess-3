@@ -14,18 +14,18 @@ const (
 	Phases
 )
 
-type Eval[T ScoreType] struct {
-	sp            [Colors][Phases]T
-	scaleFactor   [Colors]T
-	kingAttacks   [Colors][Phases]T
+type Eval struct {
+	sp            [Colors][Phases]Score
+	scaleFactor   [Colors]Score
+	kingAttacks   [Colors][Phases]Score
 	attacks       [Colors][Pieces]BitBoard
 	cover         [Colors]BitBoard
 	pawns         [Colors]Pawns
 	kings         [Colors]Kings
-	matFuncs      [evalIDs]evalFunc[T]
+	matFuncs      [evalIDs]evalFunc
 	pawnCache     []PawnCache
 	pawnKingCache []PawnKingCache
-	materialCache []MaterialCache[T]
+	materialCache []MaterialCache
 }
 
 type Pawns struct {
@@ -41,30 +41,30 @@ type Kings struct {
 	sq Square
 }
 
-func New[T ScoreType]() *Eval[T] {
-	e := &Eval[T]{
+func New() *Eval {
+	e := &Eval{
 		pawnCache:     make([]PawnCache, PawnCacheSize),
 		pawnKingCache: make([]PawnKingCache, PawnKingCacheSize),
-		materialCache: make([]MaterialCache[T], materialCacheSize),
+		materialCache: make([]MaterialCache, materialCacheSize),
 	}
-	e.matFuncs[evalInsufficientID] = evalInsufficient[T]
-	e.matFuncs[evalKPvKID] = evalKPvK[T]
-	e.matFuncs[evalKBNvKID] = evalKNBvK[T]
-	e.matFuncs[evalKBPvKID] = evalKBPvK[T]
-	e.matFuncs[evalOCBID] = evalOCB[T]
-	e.matFuncs[evalOCBKnightsID] = evalOCBKnights[T]
-	e.matFuncs[evalOCBRooksID] = evalOCBRooks[T]
-	e.matFuncs[evalKMvKPID] = evalKMvKP[T]
-	e.matFuncs[evalKRPvKRID] = evalKRPvKR[T]
-	e.matFuncs[evalKRvKNID] = evalKRvKN[T]
-	e.matFuncs[evalKRvKBID] = evalKRvKB[T]
-	e.matFuncs[evalKRNvKRID] = evalKRNvKR[T]
-	e.matFuncs[evalKRBvKRID] = evalKRBvKR[T]
-	e.matFuncs[evalPositionalID] = evalPositional[T]
+	e.matFuncs[evalInsufficientID] = evalInsufficient
+	e.matFuncs[evalKPvKID] = evalKPvK
+	e.matFuncs[evalKBNvKID] = evalKNBvK
+	e.matFuncs[evalKBPvKID] = evalKBPvK
+	e.matFuncs[evalOCBID] = evalOCB
+	e.matFuncs[evalOCBKnightsID] = evalOCBKnights
+	e.matFuncs[evalOCBRooksID] = evalOCBRooks
+	e.matFuncs[evalKMvKPID] = evalKMvKP
+	e.matFuncs[evalKRPvKRID] = evalKRPvKR
+	e.matFuncs[evalKRvKNID] = evalKRvKN
+	e.matFuncs[evalKRvKBID] = evalKRvKB
+	e.matFuncs[evalKRNvKRID] = evalKRNvKR
+	e.matFuncs[evalKRBvKRID] = evalKRBvKR
+	e.matFuncs[evalPositionalID] = evalPositional
 	return e
 }
 
-func (e *Eval[T]) Clear() {
+func (e *Eval) Clear() {
 	for i := range e.pawnCache {
 		e.pawnCache[i] = PawnCache{}
 	}
@@ -74,10 +74,10 @@ func (e *Eval[T]) Clear() {
 	}
 
 	for i := range e.materialCache {
-		e.materialCache[i] = MaterialCache[T]{}
+		e.materialCache[i] = MaterialCache{}
 	}
 }
 
-func (e *Eval[T]) Score(b *board.Board, c *CoeffSet[T]) T {
+func (e *Eval) Score(b *board.Board, c *CoeffSet) Score {
 	return e.material(b, c)
 }

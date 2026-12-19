@@ -552,7 +552,7 @@ func TestScaleFactor(t *testing.T) {
 
 	for _, tt := range tests {
 		b := Must(board.FromFEN(tt.fen))
-		got := ScaleFactor[float64](b)
+		got := float64(ScaleFactor(b))
 
 		if tt.draw {
 			draws = append(draws, got)
