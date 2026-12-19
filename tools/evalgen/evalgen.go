@@ -37,7 +37,12 @@ func main() {
 		panic(err)
 	}
 
-	transforms := []Transformer{transform.Pragma{}}
+	traceTransform, err := transform.NewTraceTransform(forest)
+	if err != nil {
+		panic(err)
+	}
+
+	transforms := []Transformer{transform.Pragma{}, traceTransform}
 	for _, transform := range transforms {
 		transform.Transform(forest)
 	}
