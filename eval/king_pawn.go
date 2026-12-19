@@ -5,16 +5,12 @@ import (
 	. "github.com/paulsonkoly/chess-3/chess"
 )
 
-// tuner:off
-
 const PawnKingCacheSize = 16 * 1024
 
 type PawnKingCache struct {
 	hash  board.Hash
 	accum [Colors][Phases]Score
 }
-
-// tuner:on
 
 func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 	var accum [Colors][Phases]T
@@ -23,8 +19,8 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 	// It is not possible to cache in the tuner as the coeffs are changing, thus
 	// score always needs recomputing.
 	var (
-		t     T
-		hash  board.Hash
+		t    T
+		hash board.Hash
 	)
 	if _, ok := any(t).(Score); ok {
 		wKHash := board.PiecesRand[White][King][e.kings[White].sq]

@@ -31,10 +31,12 @@ type PawnCache struct {
 func (e *Eval[T]) addPawns(b *board.Board, c *CoeffSet[T]) {
 	e.addPassers(b, c)
 
+	var accum [Colors][Phases]T
+
+	// tuner:off
 	var (
-		t     T
-		hash  board.Hash
-		accum [Colors][Phases]T
+		t    T
+		hash board.Hash
 	)
 
 	if _, ok := any(t).(Score); ok {
@@ -49,6 +51,7 @@ func (e *Eval[T]) addPawns(b *board.Board, c *CoeffSet[T]) {
 			return
 		}
 	}
+	// tuner:on
 
 	for color := range Colors {
 		pawns := b.Colors[color] & b.Pieces[Pawn]
@@ -104,6 +107,7 @@ func (e *Eval[T]) addPawns(b *board.Board, c *CoeffSet[T]) {
 	e.sp[Black][MG] += accum[Black][MG]
 	e.sp[Black][EG] += accum[Black][EG]
 
+	// tuner:off
 	if _, ok := any(t).(Score); ok {
 		e.pawnCache[hash%PawnCacheSize].hash = hash
 		e.pawnCache[hash%PawnCacheSize].accum[White][MG] = Score(accum[White][MG])
@@ -111,6 +115,7 @@ func (e *Eval[T]) addPawns(b *board.Board, c *CoeffSet[T]) {
 		e.pawnCache[hash%PawnCacheSize].accum[Black][MG] = Score(accum[Black][MG])
 		e.pawnCache[hash%PawnCacheSize].accum[Black][EG] = Score(accum[Black][EG])
 	}
+	// tuner:on
 }
 
 func (e *Eval[T]) addPassers(b *board.Board, c *CoeffSet[T]) {
