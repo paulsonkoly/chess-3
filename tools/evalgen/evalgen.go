@@ -30,15 +30,6 @@ func main() {
 		panic(err)
 	}
 
-	// forest, err := parsed.LoadInput(inputDir)
-	// if err != nil {
-	// 	panic(err)
-	// }
-	//
-	// if err = forest.TypeCheck(); err != nil {
-	// 	panic(err)
-	// }
-	//
 	trace, err := transform.NewTrace(pkg)
 	if err != nil {
 		panic(err)

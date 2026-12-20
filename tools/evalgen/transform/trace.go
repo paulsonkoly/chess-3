@@ -120,7 +120,6 @@ func (t Trace) Transform(pkg *packages.Package) error {
 	for _, file := range pkg.Syntax {
 
 		filename := pkg.Fset.Position(file.Pos()).Filename
-		fmt.Println(filename)
 		if strings.Contains(filename, coeffDefFile) {
 			continue
 		}
@@ -157,9 +156,6 @@ func (t Trace) transformCoeffBlock(block *ast.BlockStmt, pkg *packages.Package) 
 		}
 
 		accesses := t.collectCoeffAccesses(assign, pkg)
-
-		pos := stmt.Pos()
-		fmt.Printf("emit touch for %v\n", pkg.Fset.Position(pos))
 
 		for _, access := range accesses {
 			index, err := t.flattenIndex(access)
@@ -198,119 +194,13 @@ func (t Trace) collectCoeffAccesses(stmt *ast.AssignStmt, pkg *packages.Package)
 	return accesses
 }
 
-//
-// // Recursively process all nested statement lists.
-// func (t TraceTransform) transformNestedBlocks(stmt ast.Stmt) error {
-// 	switch s := stmt.(type) {
-// 	case *ast.BlockStmt:
-// 		return t.transformCoeffBlock(s)
-//
-// 	case *ast.IfStmt:
-// 		if err := t.transformCoeffBlock(s.Body); err != nil {
-// 			return err
-// 		}
-//
-// 		if s.Else != nil {
-// 			return t.transformNestedBlocks(s.Else)
-// 		}
-//
-// 	case *ast.ForStmt:
-// 		return t.transformCoeffBlock(s.Body)
-//
-// 	case *ast.RangeStmt:
-// 		return t.transformCoeffBlock(s.Body)
-//
-// 	case *ast.SwitchStmt:
-// 		return t.transformCaseClauses(s.Body.List)
-//
-// 	case *ast.TypeSwitchStmt:
-// 		return t.transformCaseClauses(s.Body.List)
-//
-// 	case *ast.SelectStmt:
-// 		for _, stmt := range s.Body.List {
-// 			clause := stmt.(*ast.CommClause)
-//
-// 			var err error
-// 			clause.Body, err = t.transformStatements(clause.Body)
-// 			if err != nil {
-// 				return err
-// 			}
-// 		}
-//
-// 	case *ast.LabeledStmt:
-// 		return t.transformNestedBlocks(s.Stmt)
-//
-// 	default:
-// 		fmt.Printf("unhandled AST type %T\n", stmt)
-// 	}
-//
-// 	return nil
-// }
-
-// func (t TraceTransform) transformCaseClauses(stmts []ast.Stmt) error {
-// 	for _, stmt := range stmts {
-// 		clause := stmt.(*ast.CaseClause)
-//
-// 		var err error
-// 		clause.Body, err = t.transformStatements(clause.Body)
-// 		if err != nil {
-// 			return err
-// 		}
-// 	}
-//
-// 	return nil
-// }
-
 type coeffAccess struct {
 	field   string
 	indices []ast.Expr
 }
 
-// func (t TraceTransform) collectCoeffAccesses(stmt ast.Stmt) []coeffAccess {
-// 	var accesses []coeffAccess
-//
-// 	ast.Inspect(stmt, func(n ast.Node) bool {
-// 		if n == nil {
-// 			return false
-// 		}
-//
-// 		// Nested statement lists are processed independently.
-// 		switch n.(type) {
-// 		case *ast.BlockStmt, *ast.CaseClause, *ast.CommClause, *ast.FuncLit:
-// 			return false
-// 		}
-//
-// 		expr, ok := n.(ast.Expr)
-// 		if !ok {
-// 			return true
-// 		}
-//
-// 		access, ok := findCoeffAccess(expr)
-// 		if !ok {
-// 			return true
-// 		}
-//
-// 		accesses = append(accesses, access)
-//
-// 		// Avoid collecting the nested IndexExpr nodes again.
-// 		return false
-// 	})
-//
-// 	return accesses
-// }
-
-// func (t Trace) dbg(n ast.Node) {
-// 	var buf bytes.Buffer
-// 	if err := format.Node(&buf, t.forest.FSet, n); err != nil {
-// 		panic(err)
-// 	}
-// 	fmt.Println(buf.String())
-// }
-
 func (t Trace) findCoeffAccess(expr ast.Expr, pkg *packages.Package) (coeffAccess, bool) {
 	var indices []ast.Expr
-
-	fmt.Println("findCoeffAccess")
 
 	for {
 		index, ok := expr.(*ast.IndexExpr)
@@ -326,8 +216,6 @@ func (t Trace) findCoeffAccess(expr ast.Expr, pkg *packages.Package) (coeffAcces
 	if !ok {
 		return coeffAccess{}, false
 	}
-
-	fmt.Println("===========")
 
 	ident, ok := selector.X.(*ast.Ident)
 
@@ -348,21 +236,15 @@ func isCoeffSetPointer(ident *ast.Ident, pkg *packages.Package) bool {
 		return false
 	}
 
-	fmt.Println("ident")
-
 	ptr, ok := tv.Type.(*types.Pointer)
 	if !ok {
 		return false
 	}
 
-	fmt.Println("pointer")
-
 	named, ok := types.Unalias(ptr.Elem()).(*types.Named)
 	if !ok {
 		return false
 	}
-
-	fmt.Printf("named %s\n", named.Obj().Name())
 
 	return named.Obj().Name() == "CoeffSet"
 }
