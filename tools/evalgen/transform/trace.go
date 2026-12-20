@@ -5,15 +5,16 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"go/types"
 	"strconv"
 	"strings"
 
-	"github.com/paulsonkoly/chess-3/tools/evalgen/parsed"
+	"golang.org/x/tools/go/packages"
 )
 
 const coeffDefFile = "coeff.go"
 
-type TraceTransform struct {
+type Trace struct {
 	layout map[string]CoeffField
 }
 
@@ -22,22 +23,22 @@ type CoeffField struct {
 	Dims   []int
 }
 
-func NewTraceTransform(forest *parsed.Forest) (TraceTransform, error) {
-	for filename, file := range forest.Trees {
+func NewTrace(pkg *packages.Package) (Trace, error) {
+	for _, file := range pkg.Syntax {
+		filename := pkg.Fset.Position(file.Pos()).Filename
 		if strings.Contains(filename, coeffDefFile) {
 			layout, err := buildCoeffLayout(file)
 			if err != nil {
-				return TraceTransform{}, err
+				return Trace{}, err
 			}
-			return TraceTransform{layout: layout}, nil
+			return Trace{layout: layout}, nil
 		}
 	}
-	return TraceTransform{}, errors.New("no coeffSet definition")
+
+	return Trace{}, errors.New("no coeffSet definition")
 }
 
 func buildCoeffLayout(file *ast.File) (map[string]CoeffField, error) {
-	layout := make(map[string]CoeffField)
-
 	var coeffSet *ast.StructType
 
 	ast.Inspect(file, func(n ast.Node) bool {
@@ -46,10 +47,7 @@ func buildCoeffLayout(file *ast.File) (map[string]CoeffField, error) {
 			return true
 		}
 
-		if st, ok := decl.Type.(*ast.StructType); ok {
-			coeffSet = st
-		}
-
+		coeffSet, _ = decl.Type.(*ast.StructType)
 		return false
 	})
 
@@ -57,6 +55,7 @@ func buildCoeffLayout(file *ast.File) (map[string]CoeffField, error) {
 		return nil, fmt.Errorf("CoeffSet struct not found")
 	}
 
+	layout := make(map[string]CoeffField)
 	offset := 0
 
 	for _, field := range coeffSet.Fields.List {
@@ -82,19 +81,62 @@ func buildCoeffLayout(file *ast.File) (map[string]CoeffField, error) {
 	return layout, nil
 }
 
-func (t TraceTransform) Transform(forest *parsed.Forest) error {
-	for filename, file := range forest.Trees {
+func arrayDimensions(expr ast.Expr) ([]int, error) {
+	switch t := expr.(type) {
+	case *ast.ArrayType:
+		if t.Len == nil {
+			return nil, fmt.Errorf("slice found where coefficient array expected")
+		}
+
+		lit, ok := t.Len.(*ast.BasicLit)
+		if !ok || lit.Kind != token.INT {
+			return nil, fmt.Errorf("non-constant array dimension")
+		}
+
+		dim, err := strconv.Atoi(lit.Value)
+		if err != nil {
+			return nil, err
+		}
+
+		inner, err := arrayDimensions(t.Elt)
+		if err != nil {
+			return nil, err
+		}
+
+		return append([]int{dim}, inner...), nil
+
+	case *ast.Ident:
+		if t.Name == "Score" {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("unexpected coefficient element type %s", t.Name)
+
+	default:
+		return nil, fmt.Errorf("unsupported coefficient type %T", expr)
+	}
+}
+
+func (t Trace) Transform(pkg *packages.Package) error {
+	for _, file := range pkg.Syntax {
+
+		filename := pkg.Fset.Position(file.Pos()).Filename
+		fmt.Println(filename)
 		if strings.Contains(filename, coeffDefFile) {
 			continue
 		}
 
-		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil {
-				continue
-			}
 
-			if err := t.transformCoeffBlock(fn.Body); err != nil {
+		var blocks []*ast.BlockStmt
+
+		ast.Inspect(file, func(n ast.Node) bool {
+			if block, ok := n.(*ast.BlockStmt); ok {
+				blocks = append(blocks, block)
+			}
+			return true
+		})
+
+		for _, block := range blocks {
+			if err := t.transformCoeffBlock(block, pkg); err != nil {
 				return fmt.Errorf("%s: %w", filename, err)
 			}
 		}
@@ -103,27 +145,28 @@ func (t TraceTransform) Transform(forest *parsed.Forest) error {
 	return nil
 }
 
-func (t TraceTransform) transformCoeffBlock(block *ast.BlockStmt) error {
+func (t Trace) transformCoeffBlock(block *ast.BlockStmt, pkg *packages.Package) error {
 	var result []ast.Stmt
 
 	for _, stmt := range block.List {
-		// Transform nested blocks independently.
-		if err := t.transformNestedBlocks(stmt); err != nil {
-			return err
-		}
-
-		accesses, err := t.collectCoeffAccesses(stmt)
-		if err != nil {
-			return err
-		}
-
 		result = append(result, stmt)
+
+		assign, ok := stmt.(*ast.AssignStmt)
+		if !ok {
+			continue
+		}
+
+		accesses := t.collectCoeffAccesses(assign, pkg)
+
+		pos := stmt.Pos()
+		fmt.Printf("emit touch for %v\n", pkg.Fset.Position(pos))
 
 		for _, access := range accesses {
 			index, err := t.flattenIndex(access)
 			if err != nil {
 				return err
 			}
+
 			result = append(result, makeTouch(index))
 		}
 	}
@@ -132,97 +175,142 @@ func (t TraceTransform) transformCoeffBlock(block *ast.BlockStmt) error {
 	return nil
 }
 
-func (t TraceTransform) transformNestedBlocks(stmt ast.Stmt) error {
-	var blocks []*ast.BlockStmt
+func (t Trace) collectCoeffAccesses(stmt *ast.AssignStmt, pkg *packages.Package) []coeffAccess {
+	var accesses []coeffAccess
 
 	ast.Inspect(stmt, func(n ast.Node) bool {
-		if n == nil {
-			return false
+		index, ok := n.(*ast.IndexExpr)
+		if !ok {
+			return true
 		}
 
-		if block, ok := n.(*ast.BlockStmt); ok {
-			blocks = append(blocks, block)
-			return false
+		access, ok := t.findCoeffAccess(index, pkg)
+		if !ok {
+			return true
 		}
 
-		// Don't descend into function literals.
-		if _, ok := n.(*ast.FuncLit); ok {
-			return false
-		}
+		accesses = append(accesses, access)
 
-		return true
+		// The complete indexing chain has been handled.
+		return false
 	})
 
-	for _, block := range blocks {
-		fmt.Println("nested")
-		if err := t.transformCoeffBlock(block); err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return accesses
 }
+
+//
+// // Recursively process all nested statement lists.
+// func (t TraceTransform) transformNestedBlocks(stmt ast.Stmt) error {
+// 	switch s := stmt.(type) {
+// 	case *ast.BlockStmt:
+// 		return t.transformCoeffBlock(s)
+//
+// 	case *ast.IfStmt:
+// 		if err := t.transformCoeffBlock(s.Body); err != nil {
+// 			return err
+// 		}
+//
+// 		if s.Else != nil {
+// 			return t.transformNestedBlocks(s.Else)
+// 		}
+//
+// 	case *ast.ForStmt:
+// 		return t.transformCoeffBlock(s.Body)
+//
+// 	case *ast.RangeStmt:
+// 		return t.transformCoeffBlock(s.Body)
+//
+// 	case *ast.SwitchStmt:
+// 		return t.transformCaseClauses(s.Body.List)
+//
+// 	case *ast.TypeSwitchStmt:
+// 		return t.transformCaseClauses(s.Body.List)
+//
+// 	case *ast.SelectStmt:
+// 		for _, stmt := range s.Body.List {
+// 			clause := stmt.(*ast.CommClause)
+//
+// 			var err error
+// 			clause.Body, err = t.transformStatements(clause.Body)
+// 			if err != nil {
+// 				return err
+// 			}
+// 		}
+//
+// 	case *ast.LabeledStmt:
+// 		return t.transformNestedBlocks(s.Stmt)
+//
+// 	default:
+// 		fmt.Printf("unhandled AST type %T\n", stmt)
+// 	}
+//
+// 	return nil
+// }
+
+// func (t TraceTransform) transformCaseClauses(stmts []ast.Stmt) error {
+// 	for _, stmt := range stmts {
+// 		clause := stmt.(*ast.CaseClause)
+//
+// 		var err error
+// 		clause.Body, err = t.transformStatements(clause.Body)
+// 		if err != nil {
+// 			return err
+// 		}
+// 	}
+//
+// 	return nil
+// }
 
 type coeffAccess struct {
 	field   string
 	indices []ast.Expr
 }
 
-func (t TraceTransform) collectCoeffAccesses(stmt ast.Stmt) ([]coeffAccess, error) {
-	var accesses []coeffAccess
-	var resultErr error
+// func (t TraceTransform) collectCoeffAccesses(stmt ast.Stmt) []coeffAccess {
+// 	var accesses []coeffAccess
+//
+// 	ast.Inspect(stmt, func(n ast.Node) bool {
+// 		if n == nil {
+// 			return false
+// 		}
+//
+// 		// Nested statement lists are processed independently.
+// 		switch n.(type) {
+// 		case *ast.BlockStmt, *ast.CaseClause, *ast.CommClause, *ast.FuncLit:
+// 			return false
+// 		}
+//
+// 		expr, ok := n.(ast.Expr)
+// 		if !ok {
+// 			return true
+// 		}
+//
+// 		access, ok := findCoeffAccess(expr)
+// 		if !ok {
+// 			return true
+// 		}
+//
+// 		accesses = append(accesses, access)
+//
+// 		// Avoid collecting the nested IndexExpr nodes again.
+// 		return false
+// 	})
+//
+// 	return accesses
+// }
 
-	ast.Inspect(stmt, func(n ast.Node) bool {
-		if n == nil || resultErr != nil {
-			return false
-		}
+// func (t Trace) dbg(n ast.Node) {
+// 	var buf bytes.Buffer
+// 	if err := format.Node(&buf, t.forest.FSet, n); err != nil {
+// 		panic(err)
+// 	}
+// 	fmt.Println(buf.String())
+// }
 
-		// Nested blocks are handled separately.
-		if _, ok := n.(*ast.BlockStmt); ok {
-			return false
-		}
-
-		if _, ok := n.(*ast.FuncLit); ok {
-			return false
-		}
-
-		switch n.(type) {
-		case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt,
-			*ast.SwitchStmt, *ast.TypeSwitchStmt,
-			*ast.SelectStmt, *ast.ReturnStmt:
-			resultErr = fmt.Errorf(
-				"coefficient access in control-flow or return statement requires special handling",
-			)
-			return false
-		}
-
-		expr, ok := n.(ast.Expr)
-		if !ok {
-			return true
-		}
-
-		access, ok := findCoeffAccess(expr)
-		if !ok {
-			return true
-		}
-
-		if _, err := t.flattenIndex(access); err != nil {
-			resultErr = err
-			return false
-		}
-
-		accesses = append(accesses, access)
-
-		// We've found the outermost indexed access.
-		// Don't collect its nested IndexExpr nodes again.
-		return false
-	})
-
-	return accesses, resultErr
-}
-
-func findCoeffAccess(expr ast.Expr) (coeffAccess, bool) {
+func (t Trace) findCoeffAccess(expr ast.Expr, pkg *packages.Package) (coeffAccess, bool) {
 	var indices []ast.Expr
+
+	fmt.Println("findCoeffAccess")
 
 	for {
 		index, ok := expr.(*ast.IndexExpr)
@@ -239,8 +327,11 @@ func findCoeffAccess(expr ast.Expr) (coeffAccess, bool) {
 		return coeffAccess{}, false
 	}
 
+	fmt.Println("===========")
+
 	ident, ok := selector.X.(*ast.Ident)
-	if !ok || ident.Name != "coeffs" {
+
+	if !ok || !isCoeffSetPointer(ident, pkg) {
 		return coeffAccess{}, false
 	}
 
@@ -250,7 +341,33 @@ func findCoeffAccess(expr ast.Expr) (coeffAccess, bool) {
 	}, true
 }
 
-func (t TraceTransform) flattenIndex(access coeffAccess) (ast.Expr, error) {
+func isCoeffSetPointer(ident *ast.Ident, pkg *packages.Package) bool {
+	info := pkg.TypesInfo
+	tv, ok := info.Types[ident]
+	if !ok {
+		return false
+	}
+
+	fmt.Println("ident")
+
+	ptr, ok := tv.Type.(*types.Pointer)
+	if !ok {
+		return false
+	}
+
+	fmt.Println("pointer")
+
+	named, ok := types.Unalias(ptr.Elem()).(*types.Named)
+	if !ok {
+		return false
+	}
+
+	fmt.Printf("named %s\n", named.Obj().Name())
+
+	return named.Obj().Name() == "CoeffSet"
+}
+
+func (t Trace) flattenIndex(access coeffAccess) (ast.Expr, error) {
 	layout, ok := t.layout[access.field]
 	if !ok {
 		return nil, fmt.Errorf("unknown coefficient field %q", access.field)
@@ -295,37 +412,6 @@ func (t TraceTransform) flattenIndex(access coeffAccess) (ast.Expr, error) {
 	}
 
 	return result, nil
-}
-
-func arrayDimensions(expr ast.Expr) ([]int, error) {
-	switch t := expr.(type) {
-	case *ast.ArrayType:
-		if t.Len == nil {
-			return nil, fmt.Errorf("slice found where coefficient array expected")
-		}
-
-		lit, ok := t.Len.(*ast.BasicLit)
-		if !ok || lit.Kind != token.INT {
-			return nil, fmt.Errorf("non-constant array dimension")
-		}
-
-		dim, err := strconv.Atoi(lit.Value)
-		if err != nil {
-			return nil, err
-		}
-
-		inner, err := arrayDimensions(t.Elt)
-		return append([]int{dim}, inner...), err
-
-	case *ast.Ident:
-		if t.Name == "Score" {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("unexpected coefficient element type %s", t.Name)
-
-	default:
-		return nil, fmt.Errorf("unsupported coefficient type %T", expr)
-	}
 }
 
 func makeTouch(index ast.Expr) ast.Stmt {

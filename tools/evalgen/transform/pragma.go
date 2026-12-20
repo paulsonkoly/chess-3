@@ -6,66 +6,19 @@ import (
 	"go/token"
 	"strings"
 
-	"github.com/paulsonkoly/chess-3/tools/evalgen/parsed"
+	"golang.org/x/tools/go/packages"
 )
 
 type Pragma struct{}
 
-func (p Pragma) Transform(forest *parsed.Forest) error {
-	for filename, file := range forest.Trees {
+func (p Pragma) Transform(pkg *packages.Package) error {
+	for _, file := range pkg.Syntax {
+		filename := pkg.Fset.Position(file.Pos()).Filename
 		if err := transformFile(file); err != nil {
 			return fmt.Errorf("%s: %w", filename, err)
 		}
 	}
 	return nil
-}
-
-type pragmaRange struct {
-	start token.Pos
-	end   token.Pos
-}
-
-func pragmaRanges(comments []*ast.CommentGroup) ([]pragmaRange, error) {
-	var ranges []pragmaRange
-	var off *ast.Comment
-
-	for _, group := range comments {
-		for _, comment := range group.List {
-			switch strings.TrimSpace(comment.Text) {
-			case "// tuner:off":
-				if off != nil {
-					return nil, fmt.Errorf("nested tuner:off")
-				}
-				off = comment
-
-			case "// tuner:on":
-				if off == nil {
-					return nil, fmt.Errorf("tuner:on without tuner:off")
-				}
-
-				ranges = append(ranges, pragmaRange{
-					start: off.Pos(),
-					end:   comment.End(),
-				})
-				off = nil
-			}
-		}
-	}
-
-	if off != nil {
-		return nil, fmt.Errorf("unclosed tuner:off")
-	}
-
-	return ranges, nil
-}
-
-func inRange(pos token.Pos, ranges []pragmaRange) bool {
-	for _, r := range ranges {
-		if pos > r.start && pos < r.end {
-			return true
-		}
-	}
-	return false
 }
 
 func transformFile(file *ast.File) error {
@@ -123,6 +76,54 @@ func transformFile(file *ast.File) error {
 	file.Comments = comments
 
 	return nil
+}
+
+type pragmaRange struct {
+	start token.Pos
+	end   token.Pos
+}
+
+func pragmaRanges(comments []*ast.CommentGroup) ([]pragmaRange, error) {
+	var ranges []pragmaRange
+	var off *ast.Comment
+
+	for _, group := range comments {
+		for _, comment := range group.List {
+			switch strings.TrimSpace(comment.Text) {
+			case "// tuner:off":
+				if off != nil {
+					return nil, fmt.Errorf("nested tuner:off")
+				}
+				off = comment
+
+			case "// tuner:on":
+				if off == nil {
+					return nil, fmt.Errorf("tuner:on without tuner:off")
+				}
+
+				ranges = append(ranges, pragmaRange{
+					start: off.Pos(),
+					end:   comment.End(),
+				})
+				off = nil
+			}
+		}
+	}
+
+	if off != nil {
+		return nil, fmt.Errorf("unclosed tuner:off")
+	}
+
+	return ranges, nil
+}
+
+func inRange(pos token.Pos, ranges []pragmaRange) bool {
+	for _, r := range ranges {
+		if pos > r.start && pos < r.end {
+			return true
+		}
+	}
+	return false
 }
 
 func isTunerPragma(comment *ast.Comment) bool {
