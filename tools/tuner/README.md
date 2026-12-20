@@ -2,6 +2,8 @@
 
 `tuner` is the HCE coefficient tuner for chess-3. It is a client-server program, where the server orchestrates the tuning process, while the clients are performing gradient calculations on chunks of the given epd file.
 
+The tuner is built with the `tuner` build tag, which makes `chess.Score` float64 backed.
+
 ## EPD
 
 epd is a tuning data set, with each line comprising of a position epd, and a 0.0, 0.5 or 1.0 WDL label separated by `;`.

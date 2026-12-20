@@ -34,9 +34,7 @@ func (e *Eval) addPawns(b *board.Board, c *CoeffSet) {
 	var accum [Colors][Phases]Score
 
 	// tuner:off
-	var hash board.Hash
-
-	hash = b.Hashes().Pawn
+	hash := b.Hashes().Pawn
 
 	if e.pawnCache[hash%PawnCacheSize].hash == hash {
 		entry := &e.pawnCache[hash%PawnCacheSize].accum

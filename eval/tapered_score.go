@@ -33,16 +33,11 @@ func (e *Eval) taperedScore(b *board.Board) Score {
 		phase += b.Pieces[pType].Count() * Blend[pType]
 	}
 
-	mgPhase := min(phase, MaxBlend)
-	egPhase := MaxBlend - mgPhase
+	mgPhase := Score(min(phase, MaxBlend))
+	egPhase := Score(MaxBlend) - mgPhase
 
-	if _, ok := (any(mgScore)).(Score); ok {
-		v := int(mgScore)*mgPhase + int(egScore)*egPhase
-		return Score(v / MaxBlend)
-	}
-
-	v := mgScore*Score(mgPhase) + egScore*Score(egPhase)
-	return v / MaxBlend
+	v := LiftScore(mgScore)*LiftScore(mgPhase) + LiftScore(egScore)*LiftScore(egPhase)
+	return LowerScore(v / MaxBlend)
 }
 
 func (e *Eval) endgameScore(b *board.Board) Score {

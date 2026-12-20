@@ -1,11 +1,11 @@
 // evalgen is a code transformer that takes the engine eval package
 // implementation and rewrites it for the tuner. The main purpose is to provide
-// coeff tracing.
+// coeff tracing, so the tuner only calculates gradients for the coefficients
+// that are relevant to a position.
 package main
 
 import (
 	"bytes"
-	"errors"
 	"flag"
 	"fmt"
 	"go/format"
@@ -23,7 +23,7 @@ func main() {
 	)
 
 	flag.StringVar(&inputDir, "inputDir", "../../eval", "input package (eval sources)")
-	flag.StringVar(&outputDir, "outputDir", "./eval", "output directory")
+	flag.StringVar(&outputDir, "outputDir", "../tuner/eval", "output directory (generated tuner eval package)")
 
 	pkg, err := load(inputDir)
 	if err != nil {
@@ -37,10 +37,16 @@ func main() {
 
 	transforms := []Transformer{transform.Pragma{}, trace}
 	for _, transform := range transforms {
-		transform.Transform(pkg)
+		if err := transform.Transform(pkg); err != nil {
+			panic(err)
+		}
 	}
 
 	if err = write(inputDir, outputDir, pkg); err != nil {
+		panic(err)
+	}
+
+	if err = emitSupport(outputDir, trace); err != nil {
 		panic(err)
 	}
 }
@@ -69,10 +75,11 @@ func load(inputDir string) (*packages.Package, error) {
 		return nil, fmt.Errorf("loading package (%s) error", inputDir)
 	}
 
-
 	return pkgs[0], nil
 }
 
+// write outputs the transformed eval sources, skipping the CoeffSet
+// definition (replaced by the emitted alias) and the engine coefficient data.
 func write(inputDir, outputDir string, pkg *packages.Package) error {
 	if err := os.RemoveAll(outputDir); err != nil {
 		return fmt.Errorf("write error (%s) %w", outputDir, err)
@@ -80,39 +87,24 @@ func write(inputDir, outputDir string, pkg *packages.Package) error {
 
 	for i, file := range pkg.Syntax {
 		inputname := pkg.GoFiles[i]
-		absname, err := filepath.Abs(inputDir)
-		if err != nil {
-			return fmt.Errorf("write error (%s) %w", inputDir, err)
-		}
-		relname, err := filepath.Rel(absname, inputname)
-		if err != nil {
-			return fmt.Errorf("write error (%s, %s) %w", inputDir, inputname, err)
+
+		basename := filepath.Base(inputname)
+		switch basename {
+		case "coeff.go", "coeffs.go":
+			continue
 		}
 
-		outputname := filepath.Join(outputDir, relname)
-		dirname := filepath.Dir(outputname)
-
-		stat, err := os.Stat(dirname)
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				if err := os.MkdirAll(dirname, os.ModeDir|0o770); err != nil {
-					return fmt.Errorf("output error (%s) %w", outputDir, err)
-				}
-			} else {
-				return fmt.Errorf("output error (%s) %w", dirname, err)
-			}
-		} else {
-			if !stat.IsDir() {
-				return fmt.Errorf("output error (%s) not a dir", dirname)
-			}
+		if err := os.MkdirAll(outputDir, os.ModeDir|0o770); err != nil {
+			return fmt.Errorf("output error (%s) %w", outputDir, err)
 		}
 
 		var buf bytes.Buffer
+		buf.WriteString(generatedHeader)
 		if err := format.Node(&buf, pkg.Fset, file); err != nil {
 			return err
 		}
 
-		if err := os.WriteFile(outputname, buf.Bytes(), 0644); err != nil {
+		if err := os.WriteFile(filepath.Join(outputDir, basename), buf.Bytes(), 0644); err != nil {
 			return err
 		}
 	}

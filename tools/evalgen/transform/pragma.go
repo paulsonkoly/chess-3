@@ -37,21 +37,16 @@ func transformFile(file *ast.File) error {
 	}
 	file.Decls = decls
 
-	// Filter statements in every block.
+	// Filter statements in every statement list.
 	ast.Inspect(file, func(n ast.Node) bool {
-		block, ok := n.(*ast.BlockStmt)
-		if !ok {
-			return true
+		switch list := n.(type) {
+		case *ast.BlockStmt:
+			list.List = filterStmts(list.List, ranges)
+		case *ast.CaseClause:
+			list.Body = filterStmts(list.Body, ranges)
+		case *ast.CommClause:
+			list.Body = filterStmts(list.Body, ranges)
 		}
-
-		var stmts []ast.Stmt
-		for _, stmt := range block.List {
-			if !inRange(stmt.Pos(), ranges) {
-				stmts = append(stmts, stmt)
-			}
-		}
-		block.List = stmts
-
 		return true
 	})
 
@@ -81,6 +76,16 @@ func transformFile(file *ast.File) error {
 type pragmaRange struct {
 	start token.Pos
 	end   token.Pos
+}
+
+func filterStmts(stmts []ast.Stmt, ranges []pragmaRange) []ast.Stmt {
+	var kept []ast.Stmt
+	for _, stmt := range stmts {
+		if !inRange(stmt.Pos(), ranges) {
+			kept = append(kept, stmt)
+		}
+	}
+	return kept
 }
 
 func pragmaRanges(comments []*ast.CommentGroup) ([]pragmaRange, error) {

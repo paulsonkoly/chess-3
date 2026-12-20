@@ -2,9 +2,7 @@
 
 package chess
 
-import "fmt"
-
-type Score int16
+type Score float64
 
 func LiftScore(s Score) Score { return s }
 

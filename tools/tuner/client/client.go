@@ -12,6 +12,7 @@ import (
 	"runtime/pprof"
 
 	"github.com/paulsonkoly/chess-3/board"
+	"github.com/paulsonkoly/chess-3/chess"
 	"github.com/paulsonkoly/chess-3/tools/tuner/app"
 	"github.com/paulsonkoly/chess-3/tools/tuner/epd"
 	"github.com/paulsonkoly/chess-3/tools/tuner/eval"
@@ -174,6 +175,7 @@ func downloadEPD(ctx context.Context, epdInfo shim.EPDInfo, client shim.Client) 
 
 func clientWorker(ctx context.Context, chunker *epd.Chunker, client shim.Client, pprofFile, memprofFile string) error {
 	ev := eval.New()
+	var tr eval.Trace
 	for cnt := 0; ; cnt++ {
 		slog.Debug("requesting job")
 		job, shutdown, err := client.RequestJob(ctx)
@@ -208,6 +210,9 @@ func clientWorker(ctx context.Context, chunker *epd.Chunker, client shim.Client,
 		eCoeffs := tuning.EngineCoeffs()
 		eCoeffs.SetVector(coeffs, tuning.DefaultTargets)
 		grads := tuning.NullVector(tuning.DefaultTargets)
+		gradData := grads.VectorToSlice()
+		ptrs := eCoeffs.TunedPtrs(tuning.DefaultTargets)
+		globalToTuned := tuning.GlobalToTuned(tuning.DefaultTargets)
 		k := job.K
 
 		slog.Info("working on job", "job", job)
@@ -238,19 +243,35 @@ func clientWorker(ctx context.Context, chunker *epd.Chunker, client shim.Client,
 					return fmt.Errorf("parse epd line %q: %w", line, err)
 				}
 
-				score := ev.Score(&b, (*eval.CoeffSet)(&eCoeffs))
+				ev.BeginTrace(&tr)
+				score := float64(ev.Score(&b, (*eval.CoeffSet)(&eCoeffs)))
+				if b.STM == chess.Black {
+					score = -score
+				}
 				sigm := tuning.Sigmoid(score, k)
 				loss := (res - sigm) * (res - sigm)
 
-				for i, ptr := range eCoeffs.TunedParams(tuning.DefaultTargets) {
+				// Only the coefficients the position actually reads
+				// influence the loss, gradients are calculated for those
+				// only.
+				for _, gid := range tr.Touched() {
+					i := globalToTuned[gid]
+					if i < 0 {
+						continue
+					}
+
+					ptr := ptrs[i]
 					old := *ptr
 					*ptr += tuning.Epsilon
 
-					score2 := ev.Score(&b, (*eval.CoeffSet)(&eCoeffs))
+					score2 := float64(ev.Score(&b, (*eval.CoeffSet)(&eCoeffs)))
+					if b.STM == chess.Black {
+						score2 = -score2
+					}
 					sigm2 := tuning.Sigmoid(score2, k)
 					loss2 := (res - sigm2) * (res - sigm2)
 
-					grads.ModifyElem(i, func(g float64) float64 { return g + (loss2-loss)/tuning.Epsilon })
+					gradData[i] += (loss2 - loss) / tuning.Epsilon
 					*ptr = old
 				}
 			}

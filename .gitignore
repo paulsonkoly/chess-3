@@ -5,3 +5,4 @@ tools/datagen/datagen
 tools/datagen/datagen.db
 tools/extract/extract
 tools/evalgen/eval/*
+tools/tuner/eval/*
