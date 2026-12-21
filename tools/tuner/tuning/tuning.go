@@ -7,7 +7,7 @@ import (
 const (
 	// NumLinesInBatch determines how the epd file is split into batches. A batch
 	// completion implies the coefficients update.
-	NumLinesInBatch = 200_000
+	NumLinesInBatch = 1_000_000
 
 	// Perturbation
 	Epsilon = 0.001
