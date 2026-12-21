@@ -310,6 +310,7 @@ func epdProcess(
 	epochsSinceImprovement := 0
 	stableEpochs := 0
 	improveCnt := 0
+	flatCnt := 0
 
 	// The initial MSE is the top of the curve, recorded as epoch 0.
 	tunerEpoch.Set(0)
@@ -531,11 +532,14 @@ func epdProcess(
 		newLR := lr
 		switch {
 
-		case newMSE > mse:
-			newLR *= tuning.LRDownFactor
+		case newMSE > mse+tuning.LREpsilon:
 			improveCnt = 0
+			flatCnt = 0
+			newLR *= tuning.LRDownFactor
 
-		case newMSE < mse:
+		case newMSE < mse-tuning.LREpsilon:
+			flatCnt = 0
+
 			if improveCnt >= tuning.LRUpEpochCount-1 {
 				newLR *= tuning.LRUpFactor
 				improveCnt = 0
@@ -545,6 +549,11 @@ func epdProcess(
 
 		default:
 			improveCnt = 0
+			flatCnt++
+			if flatCnt > tuning.LRFlatEpochCount {
+				newLR *= tuning.LRDownFactor
+				flatCnt = 0
+			}
 		}
 
 		if newLR != lr {

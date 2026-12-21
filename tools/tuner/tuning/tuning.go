@@ -15,9 +15,14 @@ const (
 	Beta1               = 0.9
 	Beta2               = 0.999
 	InitialLearningRate = 1.0
-	LRUpEpochCount      = 10
-	LRUpFactor          = 1.1
-	LRDownFactor        = 0.5
+
+	// LREpsilon is the allowed MSE delta range before adaptive LR decays or
+	// increases.
+	LREpsilon        = 0.000_001
+	LRUpEpochCount   = 10
+	LRFlatEpochCount = 3
+	LRUpFactor       = 1.1
+	LRDownFactor     = 0.5
 )
 
 func Sigmoid(v, k float64) float64 {
