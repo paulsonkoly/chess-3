@@ -38,7 +38,7 @@ func TestKBNvKPositive(t *testing.T) {
 	for _, fen := range fens {
 		t.Run(fen, func(t *testing.T) {
 			b := Must(board.FromFEN(fen))
-			e := New[Score]()
+			e := New()
 
 			assert.Positive(t, e.kbnvk(b), "fen %s", fen)
 		})
@@ -81,10 +81,10 @@ func TestKBNvKMonotonicity(t *testing.T) {
 		"k1N5/2K5/8/8/2B5/8/8/8 w - - 58 30",
 	}
 	scores := make([]float64, 0, len(positions))
-	e := New[float64]()
+	e := New()
 	for _, fen := range positions {
 		b := Must(board.FromFEN(fen))
-		scores = append(scores, e.kbnvk(b))
+		scores = append(scores, float64(e.kbnvk(b)))
 	}
 
 	// the stockfish line does not completely align with our heuristic, so we
@@ -106,7 +106,7 @@ func TestKBNvKMonotonicity(t *testing.T) {
 func TestKPvKDrawing(t *testing.T) {
 	fen := "3k4/3p4/8/8/8/3K4/8/8 b - - 0 1"
 	b := Must(board.FromFEN(fen))
-	e := New[Score]()
+	e := New()
 	assert.Zero(t, e.kpvk(b, &Coefficients), "fen %s should be drawing", fen)
 }
 
@@ -133,7 +133,7 @@ func TestKPvKWinningScores(t *testing.T) {
 
 	queenValue := Coefficients.PieceValues[EG][Queen]
 
-	e := New[Score]()
+	e := New()
 	b := Must(board.FromFEN(positions[0]))
 	prev := normalize(b.STM, e.kpvk(b, &Coefficients))
 	assert.Positive(t, prev, "fen %s", positions[0])
@@ -662,7 +662,7 @@ func TestKBPvK(t *testing.T) {
 		{fen: "8/8/4k1K1/P7/5B2/8/8/8 w - - 0 1", winning: true},
 	}
 
-	e := New[Score]()
+	e := New()
 	failures := make([]kbpvkCase, 0)
 
 	for _, tt := range tests {

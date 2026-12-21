@@ -38,15 +38,15 @@ func (c *callCounter) reset() {
 	}
 }
 
-type dispatchRecorder[T ScoreType] struct {
-	*Eval[T]
+type dispatchRecorder struct {
+	*Eval
 	callCounter callCounter
 }
 
-func newDispatchRecorder[T ScoreType]() *dispatchRecorder[T] {
-	m := &dispatchRecorder[T]{Eval: New[T]()}
+func newDispatchRecorder() *dispatchRecorder {
+	m := &dispatchRecorder{Eval: New()}
 	for i := range evalIDs {
-		m.matFuncs[i] = func(*Eval[T], *board.Board, *CoeffSet[T]) T {
+		m.matFuncs[i] = func(*Eval, *board.Board, *CoeffSet) Score {
 			m.callCounter.inc(i)
 			return 0
 		}
@@ -54,11 +54,11 @@ func newDispatchRecorder[T ScoreType]() *dispatchRecorder[T] {
 	return m
 }
 
-func (m *dispatchRecorder[T]) run(b *board.Board) *callCounter {
+func (m *dispatchRecorder) run(b *board.Board) *callCounter {
 	// reset for fresh run
 	m.callCounter.reset()
 	// we dont care about returned call of original
-	_ = m.Score(b, &CoeffSet[T]{})
+	_ = m.Score(b, &CoeffSet{})
 	// return the counters for assertion chaining
 	return &m.callCounter
 }
@@ -135,7 +135,7 @@ func TestMaterial(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.fen, func(t *testing.T) {
-			mockEval := newDispatchRecorder[Score]()
+			mockEval := newDispatchRecorder()
 			b := Must(board.FromFEN(tt.fen))
 			assert.True(t, mockEval.run(b).callsOnce(tt.want), "fen %s calls once evalId %v", tt.fen, tt.want)
 			assert.True(t, mockEval.run(b).onlyCalls(tt.want), "fen %s only calls evalId %v", tt.fen, tt.want)

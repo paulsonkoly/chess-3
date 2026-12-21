@@ -13,16 +13,16 @@ type (
 	// This crashes the go compiler with go 1.26 being type alias.
 	// https://github.com/golang/go/issues/78343
 	// Replace with type alias once fixed in 1.27.
-	evalFunc[T ScoreType] func(*Eval[T], *board.Board, *CoeffSet[T]) T
+	evalFunc func(*Eval, *board.Board, *CoeffSet) Score
 )
 
-type MaterialCache[T ScoreType] struct {
+type MaterialCache struct {
 	hash   hash
 	evalID evalID
 }
 
 // material count dispatcher and cache.
-func (e *Eval[T]) material(b *board.Board, c *CoeffSet[T]) T {
+func (e *Eval) material(b *board.Board, c *CoeffSet) Score {
 
 	wP := b.Counts[White][Pawn]
 	wN := b.Counts[White][Knight]
@@ -146,37 +146,37 @@ const (
 	evalIDs
 )
 
-func evalInsufficient[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
+func evalInsufficient(e *Eval, b *board.Board, c *CoeffSet) Score {
 	return 0
 }
 
-func evalKPvK[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
+func evalKPvK(e *Eval, b *board.Board, c *CoeffSet) Score {
 	return e.kpvk(b, c)
 }
 
-func evalKNBvK[T ScoreType](e *Eval[T], b *board.Board, _ *CoeffSet[T]) T {
+func evalKNBvK(e *Eval, b *board.Board, _ *CoeffSet) Score {
 	return e.kbnvk(b)
 }
 
-func evalKBPvK[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
+func evalKBPvK(e *Eval, b *board.Board, c *CoeffSet) Score {
 	return e.kbpvk(b, c)
 }
 
-func evalOCB[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
+func evalOCB(e *Eval, b *board.Board, c *CoeffSet) Score {
 	sf := c.OppositeColoredBishops[0][pawnDiff(b)]
-	e.scaleFactor = [Colors]T{sf, sf}
+	e.scaleFactor = [Colors]Score{sf, sf}
 	return e.positional(b, c)
 }
 
-func evalOCBKnights[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
+func evalOCBKnights(e *Eval, b *board.Board, c *CoeffSet) Score {
 	sf := c.OppositeColoredBishops[1][pawnDiff(b)]
-	e.scaleFactor = [Colors]T{sf, sf}
+	e.scaleFactor = [Colors]Score{sf, sf}
 	return e.positional(b, c)
 }
 
-func evalOCBRooks[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
+func evalOCBRooks(e *Eval, b *board.Board, c *CoeffSet) Score {
 	sf := c.OppositeColoredBishops[2][pawnDiff(b)]
-	e.scaleFactor = [Colors]T{sf, sf}
+	e.scaleFactor = [Colors]Score{sf, sf}
 	return e.positional(b, c)
 }
 
@@ -184,7 +184,7 @@ func pawnDiff(b *board.Board) int {
 	return int(Abs(b.Counts[White][Pawn] - b.Counts[Black][Pawn]))
 }
 
-func evalKMvKP[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
+func evalKMvKP(e *Eval, b *board.Board, c *CoeffSet) Score {
 	strongSide := Black
 	if b.Counts[White][Knight] == 1 || b.Counts[White][Bishop] == 1 {
 		strongSide = White
@@ -197,11 +197,11 @@ func evalKMvKP[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
 	return e.positional(b, c)
 }
 
-func evalKRPvKR[T ScoreType](e *Eval[T], b *board.Board, _ *CoeffSet[T]) T {
+func evalKRPvKR(e *Eval, b *board.Board, _ *CoeffSet) Score {
 	return e.krpvkr(b)
 }
 
-func evalKRvKN[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
+func evalKRvKN(e *Eval, b *board.Board, c *CoeffSet) Score {
 	strongSide := Black
 	if b.Counts[White][Rook] == 1 {
 		strongSide = White
@@ -214,7 +214,7 @@ func evalKRvKN[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
 	return e.positional(b, c)
 }
 
-func evalKRvKB[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
+func evalKRvKB(e *Eval, b *board.Board, c *CoeffSet) Score {
 	strongSide := Black
 	if b.Counts[White][Rook] == 1 {
 		strongSide = White
@@ -227,7 +227,7 @@ func evalKRvKB[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
 	return e.positional(b, c)
 }
 
-func evalKRNvKR[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
+func evalKRNvKR(e *Eval, b *board.Board, c *CoeffSet) Score {
 	strongSide := Black
 	if b.Counts[White][Knight] == 1 {
 		strongSide = White
@@ -240,7 +240,7 @@ func evalKRNvKR[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
 	return e.positional(b, c)
 }
 
-func evalKRBvKR[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
+func evalKRBvKR(e *Eval, b *board.Board, c *CoeffSet) Score {
 	strongSide := Black
 	if b.Counts[White][Bishop] == 1 {
 		strongSide = White
@@ -253,11 +253,11 @@ func evalKRBvKR[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
 	return e.positional(b, c)
 }
 
-func evalPositional[T ScoreType](e *Eval[T], b *board.Board, c *CoeffSet[T]) T {
+func evalPositional(e *Eval, b *board.Board, c *CoeffSet) Score {
 	// drawishness
 	fifty := int(100 - b.FiftyCnt)
 	fifty *= fifty
-	sf := T((fifty * MaxScaleFactor) / 10_000)
-	e.scaleFactor = [Colors]T{sf, sf}
+	sf := Score((fifty * MaxScaleFactor) / 10_000)
+	e.scaleFactor = [Colors]Score{sf, sf}
 	return e.positional(b, c)
 }

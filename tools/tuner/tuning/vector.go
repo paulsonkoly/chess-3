@@ -19,8 +19,6 @@ type Vector struct {
 	data []float64
 }
 
-func (v *Vector) ModifyElem(i int, mod func(float64) float64) { v.data[i] = mod(v.data[i]) }
-
 // VectorFromSlice constructs a new Vector from data. Array length is not checked.
 func VectorFromSlice(data []float64) Vector { return Vector{data: data} }
 
@@ -63,54 +61,20 @@ func (v *Vector) Combine(other Vector, comb func(float64, float64) float64) {
 }
 
 // EngineRep is the engine eval structure representation of all known
-// coefficients (including the ones that are not tuned).
-type EngineRep eval.CoeffSet[float64]
+// coefficients (including the ones that are not tuned). In the tuner build
+// (tag "tuner") the engine CoeffSet is backed by float64 scores.
+type EngineRep eval.CoeffSet
 
-// EngineCoeffs loads and converts the engine stored coeffs. The engine in16
-// representation is converted to float64.
+// EngineCoeffs loads the engine stored coeffs.
 func EngineCoeffs() EngineRep {
-	result := EngineRep{}
-	engineSet := eval.Coefficients
-
-	t := reflect.TypeFor[EngineRep]()
-	dstV := reflect.ValueOf(&result).Elem()
-	srcV := reflect.ValueOf(engineSet)
-
-	if dstV.NumField() != srcV.NumField() {
-		return result
-	}
-
-	for i := range t.NumField() {
-		convert(dstV.Field(i), srcV.Field(i))
-	}
-
-	return result
-}
-
-func convert(dst, src reflect.Value) {
-	switch {
-	case src.Kind() == reflect.Array && dst.Kind() == reflect.Array:
-		if src.Len() != dst.Len() {
-			panic(fmt.Sprintf("array length mismatch %d != %d", src.Len(), dst.Len()))
-		}
-
-		for i := range src.Len() {
-			convert(dst.Index(i), src.Index(i))
-		}
-
-	case src.Kind() == reflect.Int16 && dst.Kind() == reflect.Float64:
-		dst.Set(reflect.ValueOf(float64(src.Int())))
-
-	default:
-		panic(fmt.Sprintf("invalid kind src: %v, dst: %v", src.Kind(), dst.Kind()))
-	}
+	return EngineRep(eval.Coefficients)
 }
 
 // ToVector converts e to a vector extracting the tuned coefficients pointed by targets.
 func (e EngineRep) ToVector(targets []string) Vector {
 	result := Vector{data: make([]float64, 0)}
 
-	unWrap := eval.CoeffSet[float64](e)
+	unWrap := eval.CoeffSet(e)
 	structV := reflect.ValueOf(unWrap)
 	structT := reflect.TypeOf(unWrap)
 
@@ -148,7 +112,7 @@ func getFieldFloats(v reflect.Value) []float64 {
 // SetVector injects the values from v into e based on the tuned coefficients
 // pointed by targets.
 func (e *EngineRep) SetVector(v Vector, targets []string) {
-	unWrap := (*eval.CoeffSet[float64])(e)
+	unWrap := (*eval.CoeffSet)(e)
 	structV := reflect.ValueOf(unWrap).Elem()
 	structT := reflect.TypeOf(unWrap).Elem()
 	floats := v.data
@@ -207,15 +171,17 @@ func (e *EngineRep) Save(out io.Writer, fn string, epoch int, mse float64) error
 
 	b.WriteString("//nolint:goimports,gofmt,lll\n")
 
-	b.WriteString("var Coefficients = CoeffSet[Score]{\n")
-	unWrap := eval.CoeffSet[float64](*e)
+	b.WriteString("var Coefficients = CoeffSet{\n")
+	unWrap := eval.CoeffSet(*e)
 	structV := reflect.ValueOf(unWrap)
 	structT := reflect.TypeOf(unWrap)
 
 	for i := range structT.NumField() {
 		typ := ""
 		if structT.Field(i).Type.Kind() == reflect.Array {
-			typ = strings.ReplaceAll(structT.Field(i).Type.String(), "float64", "Score")
+			// strip the package qualifier from the reflected type, the
+			// generated file dot-imports the chess package.
+			typ = strings.ReplaceAll(structT.Field(i).Type.String(), "chess.Score", "Score")
 		}
 		fmt.Fprintf(&b, "%s: %s", structT.Field(i).Name, typ)
 		writeField(&b, structV.Field(i), 0)
@@ -293,7 +259,7 @@ func align(indent int) string {
 // TunedParams yields a sequential index and a pointer to each tuned parameter
 // in e. Tuned params are selected by targets.
 func (e *EngineRep) TunedParams(targets []string) iter.Seq2[int, *float64] {
-	unWrap := (*eval.CoeffSet[float64])(e)
+	unWrap := (*eval.CoeffSet)(e)
 	structV := reflect.ValueOf(unWrap).Elem()
 	structT := reflect.TypeOf(unWrap).Elem()
 	cnt := 0
@@ -319,7 +285,11 @@ func yieldFields(yield func(int, *float64) bool, cnt *int, v reflect.Value) bool
 		}
 
 	case reflect.Float64:
-		if !yield(*cnt, v.Addr().Interface().(*float64)) {
+		// The coefficient fields are chess.Score, a defined type with
+		// float64 underlying type in the tuner build, so the pointer
+		// conversion is sound.
+		ptr := (*float64)(v.Addr().UnsafePointer())
+		if !yield(*cnt, ptr) {
 			return false
 		}
 		*cnt++
@@ -328,4 +298,65 @@ func yieldFields(yield func(int, *float64) bool, cnt *int, v reflect.Value) bool
 		panic("unexpected kind " + v.Kind().String())
 	}
 	return true
+}
+
+// TunedPtrs returns pointers to the tuned parameters in the same order as
+// TunedParams.
+func (e *EngineRep) TunedPtrs(targets []string) []*float64 {
+	var out []*float64
+	for _, p := range e.TunedParams(targets) {
+		out = append(out, p)
+	}
+	return out
+}
+
+// GlobalToTuned maps global coeff ids (CoeffSet struct field order, row-major,
+// which is the touch id space) to indices in the tuned vector/ptr slice for
+// targets. The tuned index order matches ToVector/SetVector/TunedParams (struct
+// field order filtered by target membership), not the order of targets itself.
+// Coeffs not present in targets map to -1.
+func GlobalToTuned(targets []string) []int {
+	structT := reflect.TypeOf(eval.CoeffSet{})
+	targetSet := make(map[string]bool, len(targets))
+	for _, name := range targets {
+		if _, ok := structT.FieldByName(name); !ok {
+			panic(fmt.Sprintf("unknown target %q", name))
+		}
+		targetSet[name] = true
+	}
+
+	// total global coeffs in struct order
+	total := 0
+	for i := 0; i < structT.NumField(); i++ {
+		total += flatLen(structT.Field(i).Type)
+	}
+	m := make([]int, total)
+	for i := range m {
+		m[i] = -1
+	}
+	g := 0
+	tuned := 0
+	for i := 0; i < structT.NumField(); i++ {
+		f := structT.Field(i)
+		sz := flatLen(f.Type)
+		if targetSet[f.Name] {
+			for j := 0; j < sz; j++ {
+				m[g+j] = tuned + j
+			}
+			tuned += sz
+		}
+		g += sz
+	}
+	return m
+}
+
+func flatLen(t reflect.Type) int {
+	switch t.Kind() {
+	case reflect.Array:
+		return t.Len() * flatLen(t.Elem())
+	case reflect.Float64:
+		return 1
+	default:
+		panic(fmt.Sprintf("unexpected kind %v", t.Kind()))
+	}
 }

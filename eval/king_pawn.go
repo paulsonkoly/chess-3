@@ -12,29 +12,27 @@ type PawnKingCache struct {
 	accum [Colors][Phases]Score
 }
 
-func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
-	var (
-		t     T
-		hash  board.Hash
-		accum [Colors][Phases]T
-	)
+func (e *Eval) addStormShelter(b *board.Board, c *CoeffSet) {
+	var accum [Colors][Phases]Score
 
+	// tuner:off
 	// It is not possible to cache in the tuner as the coeffs are changing, thus
 	// score always needs recomputing.
-	if _, ok := any(t).(Score); ok {
-		wKHash := board.PiecesRand[White][King][e.kings[White].sq]
-		bKHash := board.PiecesRand[Black][King][e.kings[Black].sq]
-		hash = b.Hashes().Pawn ^ wKHash ^ bKHash
+	var hash board.Hash
 
-		if e.pawnKingCache[hash%PawnKingCacheSize].hash == hash {
-			entry := &e.pawnKingCache[hash%PawnKingCacheSize].accum
-			e.kingAttacks[White][MG] += T(entry[White][MG])
-			e.kingAttacks[White][EG] += T(entry[White][EG])
-			e.kingAttacks[Black][MG] += T(entry[Black][MG])
-			e.kingAttacks[Black][EG] += T(entry[Black][EG])
-			return
-		}
+	wKHash := board.PiecesRand[White][King][e.kings[White].sq]
+	bKHash := board.PiecesRand[Black][King][e.kings[Black].sq]
+	hash = b.Hashes().Pawn ^ wKHash ^ bKHash
+
+	if e.pawnKingCache[hash%PawnKingCacheSize].hash == hash {
+		entry := &e.pawnKingCache[hash%PawnKingCacheSize].accum
+		e.kingAttacks[White][MG] += Score(entry[White][MG])
+		e.kingAttacks[White][EG] += Score(entry[White][EG])
+		e.kingAttacks[Black][MG] += Score(entry[Black][MG])
+		e.kingAttacks[Black][EG] += Score(entry[Black][EG])
+		return
 	}
+	// tuner:on
 
 	for color := range Colors {
 		them := color.Flip()
@@ -136,13 +134,13 @@ func (e *Eval[T]) addStormShelter(b *board.Board, c *CoeffSet[T]) {
 	e.kingAttacks[Black][MG] += accum[Black][MG]
 	e.kingAttacks[Black][EG] += accum[Black][EG]
 
-	if _, ok := any(t).(Score); ok {
-		e.pawnKingCache[hash%PawnKingCacheSize].hash = hash
-		e.pawnKingCache[hash%PawnKingCacheSize].accum[White][MG] = Score(accum[White][MG])
-		e.pawnKingCache[hash%PawnKingCacheSize].accum[White][EG] = Score(accum[White][EG])
-		e.pawnKingCache[hash%PawnKingCacheSize].accum[Black][MG] = Score(accum[Black][MG])
-		e.pawnKingCache[hash%PawnKingCacheSize].accum[Black][EG] = Score(accum[Black][EG])
-	}
+	// tuner:off
+	e.pawnKingCache[hash%PawnKingCacheSize].hash = hash
+	e.pawnKingCache[hash%PawnKingCacheSize].accum[White][MG] = Score(accum[White][MG])
+	e.pawnKingCache[hash%PawnKingCacheSize].accum[White][EG] = Score(accum[White][EG])
+	e.pawnKingCache[hash%PawnKingCacheSize].accum[Black][MG] = Score(accum[Black][MG])
+	e.pawnKingCache[hash%PawnKingCacheSize].accum[Black][EG] = Score(accum[Black][EG])
+	// tuner:on
 }
 
 type shelterKind byte

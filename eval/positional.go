@@ -6,9 +6,9 @@ import (
 	. "github.com/paulsonkoly/chess-3/chess"
 )
 
-func (e *Eval[T]) positional(b *board.Board, c *CoeffSet[T]) T {
-	e.sp = [Colors][Phases]T{}
-	e.kingAttacks = [Colors][Phases]T{}
+func (e *Eval) positional(b *board.Board, c *CoeffSet) Score {
+	e.sp = [Colors][Phases]Score{}
+	e.kingAttacks = [Colors][Phases]Score{}
 	e.attacks = [Colors][Pieces]BitBoard{}
 
 	for color := range Colors {

@@ -21,6 +21,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/paulsonkoly/chess-3/board"
+	"github.com/paulsonkoly/chess-3/chess"
 	"github.com/paulsonkoly/chess-3/tools/tuner/app"
 	"github.com/paulsonkoly/chess-3/tools/tuner/epd"
 	"github.com/paulsonkoly/chess-3/tools/tuner/eval"
@@ -615,7 +616,10 @@ func minimizeK(ctx context.Context, fn string, pprofFile, memprofFile string) (f
 				if err := epd.Parse(line, &b, &res); err != nil {
 					return 0, fmt.Errorf("parse epd line %q: %w", line, err)
 				}
-				score := ev.Score(&b, (*eval.CoeffSet)(&coeffs))
+				score := float64(ev.Score(&b, (*eval.CoeffSet)(&coeffs)))
+				if b.STM == chess.Black {
+					score = -score
+				}
 				sgm := tuning.Sigmoid(score, k+step)
 				eHigh += (res - sgm) * (res - sgm)
 				sgm = tuning.Sigmoid(score, k-step)
@@ -701,7 +705,10 @@ func fileMSE(ctx context.Context, fn string, k float64, coeffs *tuning.EngineRep
 		if err != nil {
 			return 0, fmt.Errorf("parse epd line %q: %w", line, err)
 		}
-		score := ev.Score(&b, (*eval.CoeffSet)(coeffs))
+		score := float64(ev.Score(&b, (*eval.CoeffSet)(coeffs)))
+		if b.STM == chess.Black {
+			score = -score
+		}
 		sgm := tuning.Sigmoid(score, k)
 		sum += (res - sgm) * (res - sgm)
 		cnt++

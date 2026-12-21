@@ -11,8 +11,8 @@ import (
 // KBCorners are knight-bishop checkmate corners based on parity of square.
 var KBCorners = [2][2]Square{{A1, H8}, {H1, A8}}
 
-func (e *Eval[T]) kbnvk(b *board.Board) T {
-	e.sp = [Colors][Phases]T{}
+func (e *Eval) kbnvk(b *board.Board) Score {
+	e.sp = [Colors][Phases]Score{}
 
 	const (
 		kingDistFactor   = 5
@@ -35,10 +35,10 @@ func (e *Eval[T]) kbnvk(b *board.Board) T {
 	strongKSq := (b.Pieces[King] & b.Colors[strongSide]).LowestSet()
 
 	// strong king far from weak king
-	e.sp[weakSide][EG] += T(Chebyshev(weakKSq, strongKSq)) * kingDistFactor
+	e.sp[weakSide][EG] += Score(Chebyshev(weakKSq, strongKSq)) * kingDistFactor
 
 	// knight far from weak king
-	e.sp[weakSide][EG] += T(Chebyshev(weakKSq, knightSq)) * knightDistFactor
+	e.sp[weakSide][EG] += Score(Chebyshev(weakKSq, knightSq)) * knightDistFactor
 
 	parity := bishopSq.Parity()
 	cornerDist := min(Chebyshev(weakKSq, KBCorners[parity][0]), Chebyshev(weakKSq, KBCorners[parity][1]))
@@ -46,12 +46,12 @@ func (e *Eval[T]) kbnvk(b *board.Board) T {
 	cornerDist = 7 - cornerDist
 	cornerDist *= cornerDist
 
-	e.sp[strongSide][EG] += base + T(cornerDist)*cornerDistFactor
+	e.sp[strongSide][EG] += base + Score(cornerDist)*cornerDistFactor
 
 	return e.endgameScore(b)
 }
 
-func (e *Eval[T]) kpvk(b *board.Board, c *CoeffSet[T]) T {
+func (e *Eval) kpvk(b *board.Board, c *CoeffSet) Score {
 	if !kpvk.Winning(b) {
 		return 0
 	}
@@ -62,7 +62,7 @@ func (e *Eval[T]) kpvk(b *board.Board, c *CoeffSet[T]) T {
 	}
 	weakSide := strongSide.Flip()
 
-	e.sp = [Colors][2]T{}
+	e.sp = [Colors][2]Score{}
 
 	pawnSq := pawn.LowestSet()
 
@@ -74,7 +74,7 @@ func (e *Eval[T]) kpvk(b *board.Board, c *CoeffSet[T]) T {
 	// the king can support the pawn. (this might need reconsidering in the
 	// future).
 	pawnRank := pawnSq.Rank().FromPerspectiveOf(weakSide)
-	e.sp[strongSide][EG] = c.PieceValues[EG][Queen] - T(pawnRank)*15
+	e.sp[strongSide][EG] = c.PieceValues[EG][Queen] - Score(pawnRank)*15
 
 	return e.endgameScore(b)
 }
@@ -84,9 +84,9 @@ func (e *Eval[T]) kpvk(b *board.Board, c *CoeffSet[T]) T {
 // complex.
 // There is no way to give exact answer without table bases, so this code is a
 // mere estimation.
-func (e *Eval[T]) kbpvk(b *board.Board, c *CoeffSet[T]) T {
+func (e *Eval) kbpvk(b *board.Board, c *CoeffSet) Score {
 	// if not a Rook-pawn then normal positional eval
-	e.scaleFactor = [2]T{MaxScaleFactor, MaxScaleFactor}
+	e.scaleFactor = [2]Score{MaxScaleFactor, MaxScaleFactor}
 	var flank Coord
 	switch {
 
@@ -149,7 +149,7 @@ func (e *Eval[T]) kbpvk(b *board.Board, c *CoeffSet[T]) T {
 	}
 
 	margin := weakDist - strongDist
-	var scale T
+	var scale Score
 	switch {
 	case margin <= 0:
 		scale = 0
@@ -166,8 +166,8 @@ func (e *Eval[T]) kbpvk(b *board.Board, c *CoeffSet[T]) T {
 	return e.positional(b, c)
 }
 
-func (e *Eval[T]) krpvkr(b *board.Board) T {
-	e.sp = [Colors][Phases]T{}
+func (e *Eval) krpvkr(b *board.Board) Score {
+	e.sp = [Colors][Phases]Score{}
 
 	const (
 		base                      = 190
@@ -190,11 +190,11 @@ func (e *Eval[T]) krpvkr(b *board.Board) T {
 	weakK := b.Pieces[King] & b.Colors[weakSide]
 	weakKSq := weakK.LowestSet()
 
-	e.sp[strongSide][EG] += T(base)
-	e.sp[strongSide][EG] += T(pawnSq.Rank().FromPerspectiveOf(strongSide)) * pawnAdvancementFactor
-	e.sp[strongSide][EG] += T(7-Chebyshev(strongKSq, pawnSq)) * strongKingClosenessFactor
+	e.sp[strongSide][EG] += Score(base)
+	e.sp[strongSide][EG] += Score(pawnSq.Rank().FromPerspectiveOf(strongSide)) * pawnAdvancementFactor
+	e.sp[strongSide][EG] += Score(7-Chebyshev(strongKSq, pawnSq)) * strongKingClosenessFactor
 
-	e.sp[weakSide][EG] += T(7-Chebyshev(weakKSq, pawnSq)) * weakKClosenessFactor
+	e.sp[weakSide][EG] += Score(7-Chebyshev(weakKSq, pawnSq)) * weakKClosenessFactor
 
 	// weak king in a position to intercept the pawn
 	area := frontFill(pawn|attacks.PawnCaptureMoves(pawn, strongSide), strongSide)
@@ -202,7 +202,7 @@ func (e *Eval[T]) krpvkr(b *board.Board) T {
 		e.sp[weakSide][EG] += weakKIntercepting
 	}
 
-	scale := krpvkr.ScaleFactor[T](b)
-	e.scaleFactor = [Colors]T{scale, scale}
+	scale := krpvkr.ScaleFactor(b)
+	e.scaleFactor = [Colors]Score{scale, scale}
 	return e.scaledScore(b)
 }

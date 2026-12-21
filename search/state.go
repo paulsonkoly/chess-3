@@ -21,7 +21,7 @@ type Search struct {
 	ms      *move.Store
 	hstack  *stack.Stack[heur.StackMove]
 	pv      *pv
-	eval    *eval.Eval[Score]
+	eval    *eval.Eval
 	gen     transp.Gen
 	aborted bool
 }
@@ -33,7 +33,7 @@ func New(size int) *Search {
 		ms:     move.NewStore(),
 		ranker: heur.NewMoveRanker(),
 		hstack: stack.New[heur.StackMove](),
-		eval:   eval.New[Score](),
+		eval:   eval.New(),
 		pv:     newPV(),
 	}
 }

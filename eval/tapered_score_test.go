@@ -38,27 +38,12 @@ func TestTaperedScore(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			b := Must(board.FromFEN(tt.fen))
-			assert.Equal(t, tt.want, evalForScore(tt.scores).taperedScore(b))
-			assert.InDelta(t, float64(tt.want), evalForFloat64(tt.scores).taperedScore(b), 0.5)
+			e := New()
+			e.scaleFactor = [Colors]Score{MaxScaleFactor, MaxScaleFactor}
+			e.sp = tt.scores
+			assert.Equal(t, tt.want, e.taperedScore(b))
 		})
 	}
-}
-
-func evalForScore(scores [Colors][Phases]Score) *Eval[Score] {
-	e := New[Score]()
-	e.scaleFactor = [Colors]Score{MaxScaleFactor, MaxScaleFactor}
-	e.sp = scores
-	return e
-}
-
-func evalForFloat64(scores [Colors][Phases]Score) *Eval[float64] {
-	e := New[float64]()
-	e.scaleFactor = [Colors]float64{MaxScaleFactor, MaxScaleFactor}
-	e.sp[White][MG] += float64(scores[White][MG])
-	e.sp[White][EG] += float64(scores[White][EG])
-	e.sp[Black][MG] += float64(scores[Black][MG])
-	e.sp[Black][EG] += float64(scores[Black][EG])
-	return e
 }
 
 func TestEndgameScore(t *testing.T) {
@@ -91,7 +76,7 @@ func TestEndgameScore(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			b := Must(board.FromFEN(tt.fen))
-			e := New[Score]()
+			e := New()
 			e.sp = tt.scores
 			assert.Equal(t, tt.want, e.endgameScore(b))
 		})
