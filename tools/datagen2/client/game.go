@@ -7,6 +7,7 @@ import (
 	"github.com/paulsonkoly/chess-3/chess"
 	"github.com/paulsonkoly/chess-3/move"
 	"github.com/paulsonkoly/chess-3/search"
+	"github.com/paulsonkoly/chess-3/tools/datagen2/sampling"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
 )
 
@@ -17,6 +18,7 @@ type GameGen struct {
 	recordedAt []int
 	config     *ClientConfig
 	tb         *Tablebase
+	ds         sampling.Combined
 }
 
 type reversal struct {
@@ -24,12 +26,13 @@ type reversal struct {
 	rev board.Reverse
 }
 
-func NewGameGen(search *search.Search, config *ClientConfig, tb *Tablebase) *GameGen {
+func NewGameGen(search *search.Search, config *ClientConfig, tb *Tablebase, ds sampling.Combined) *GameGen {
 	return &GameGen{
 		positions: make([]shim.Position, 0),
 		search:    search,
 		config:    config,
 		tb:        tb,
+		ds:        ds,
 	}
 }
 
@@ -127,19 +130,12 @@ func (gg *GameGen) Game(ctx context.Context, b *board.Board) []shim.Position {
 		gg.reversals = append(gg.reversals, reversal{bm: bm, rev: rev})
 	}
 
-	gg.correctWDL(b, result)
+	gg.annotate(b, result)
 
 	return gg.positions
 }
 
-func (gg *GameGen) correctWDL(b *board.Board, result shim.WDL) {
-	if gg.tb == nil {
-		for i := range gg.positions {
-			gg.positions[i].WDL = result
-		}
-		return
-	}
-
+func (gg *GameGen) annotate(b *board.Board, result shim.WDL) {
 	j := len(gg.reversals)
 	for i := len(gg.positions) - 1; i >= 0; i-- {
 		for j > gg.recordedAt[i] {
@@ -148,10 +144,14 @@ func (gg *GameGen) correctWDL(b *board.Board, result shim.WDL) {
 			b.UndoMove(u.bm, u.rev)
 		}
 
-		if wdl, err := gg.tb.Lookup(b); err == nil {
-			gg.positions[i].WDL = wdl
-		} else {
-			gg.positions[i].WDL = result
+		wdl := result
+		if gg.tb != nil {
+			if probed, err := gg.tb.Lookup(b); err == nil {
+				wdl = probed
+			}
 		}
+
+		gg.positions[i].WDL = wdl
+		gg.positions[i].BinIx = gg.ds.Value(sampling.BWDL{B: b, WDL: wdl})
 	}
 }

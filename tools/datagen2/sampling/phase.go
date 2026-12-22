@@ -15,7 +15,7 @@ func (p Phase) Value(datum any) int {
 
 		pieceCnt := 0
 		for pt := chess.Pawn; pt < chess.King; pt++ {
-			pieceCnt += bwdl.b.Pieces[pt].Count() * (pieceValues[pt])
+			pieceCnt += bwdl.B.Pieces[pt].Count() * (pieceValues[pt])
 		}
 		pieceCnt /= 18
 		// merge extreme top (partial) bucket into the previous because there

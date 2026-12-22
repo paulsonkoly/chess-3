@@ -17,11 +17,11 @@ func (i Imbalance) Value(datum any) int {
 
 		whitePieces := 0
 		for pt := chess.Pawn; pt < chess.King; pt++ {
-			whitePieces += int(bwdl.b.Counts[chess.White][pt]) * (pieceValues[pt])
+			whitePieces += int(bwdl.B.Counts[chess.White][pt]) * (pieceValues[pt])
 		}
 		blackPieces := 0
 		for pt := chess.Pawn; pt < chess.King; pt++ {
-			blackPieces += int(bwdl.b.Counts[chess.White][pt]) * (pieceValues[pt])
+			blackPieces += int(bwdl.B.Counts[chess.Black][pt]) * (pieceValues[pt])
 		}
 		diff := chess.Abs(whitePieces - blackPieces)
 		return chess.Clamp(diff, 0, 1)

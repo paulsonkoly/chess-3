@@ -170,7 +170,7 @@ func generators(ctx context.Context, client *shim.Client, output chan<- shim.Pos
 		rnd := rand.New(rand.NewPCG(uint64(key), uint64(time.Now().Nanosecond())))
 		s := search.New(1 * transp.MegaBytes)
 		og := NewOpeningGen(&clientConfig, s, rnd)
-		gg := NewGameGen(s, &clientConfig, tb)
+		gg := NewGameGen(s, &clientConfig, tb, sampling.NewCombined(ds...))
 
 		for {
 			opening := og.Opening() // TODO pass context, and be cancel aware

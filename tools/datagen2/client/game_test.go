@@ -8,20 +8,22 @@ import (
 	"github.com/paulsonkoly/chess-3/chess"
 	"github.com/paulsonkoly/chess-3/search"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/client"
+	"github.com/paulsonkoly/chess-3/tools/datagen2/sampling"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
 	"github.com/paulsonkoly/chess-3/transp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func newGameGen(config client.ClientConfig) *client.GameGen {
-	s := search.New(1 * transp.MegaBytes)
-	return client.NewGameGen(s, &config, nil)
+var noSampling = sampling.NewCombined()
+
+func newGameGen(config client.ClientConfig, ds sampling.Combined) *client.GameGen {
+	return newTBGameGen(config, nil, ds)
 }
 
-func newTBGameGen(config client.ClientConfig, tb *client.Tablebase) *client.GameGen {
+func newTBGameGen(config client.ClientConfig, tb *client.Tablebase, ds sampling.Combined) *client.GameGen {
 	s := search.New(1 * transp.MegaBytes)
-	return client.NewGameGen(s, &config, tb)
+	return client.NewGameGen(s, &config, tb, ds)
 }
 
 // newOpeningBoard generates a deterministic opening position to start a game
@@ -141,7 +143,7 @@ func TestGamePlaysOutToResult(t *testing.T) {
 		// Draw and Win adjudication disabled: the game must play out to a
 		// mate or stalemate
 	}
-	gg := newGameGen(config)
+	gg := newGameGen(config, noSampling)
 	start := newOpeningBoard(7, 8)
 	startFEN := start.FEN()
 
@@ -172,7 +174,7 @@ func TestGameDrawAdjudication(t *testing.T) {
 		DrawMargin: 10_000, // chess.Inf, every score is within the margin
 		DrawCount:  3,
 	}
-	gg := newGameGen(config)
+	gg := newGameGen(config, noSampling)
 	start := newOpeningBoard(7, 8)
 	startFEN := start.FEN()
 
@@ -202,7 +204,7 @@ func TestGameWinAdjudication(t *testing.T) {
 		WinMargin: 1,
 		WinCount:  2,
 	}
-	gg := newGameGen(config)
+	gg := newGameGen(config, noSampling)
 	start := newOpeningBoard(7, 8)
 	startFEN := start.FEN()
 
@@ -236,11 +238,11 @@ func TestGameFilterNoisy(t *testing.T) {
 	start := newOpeningBoard(7, 8)
 	startFEN := start.FEN()
 
-	full := newGameGen(base).Game(t.Context(), mustBoard(t, startFEN))
+	full := newGameGen(base, noSampling).Game(t.Context(), mustBoard(t, startFEN))
 
 	filterConfig := base
 	filterConfig.FilterNoisy = true
-	filtered := newGameGen(filterConfig).Game(t.Context(), mustBoard(t, startFEN))
+	filtered := newGameGen(filterConfig, noSampling).Game(t.Context(), mustBoard(t, startFEN))
 
 	assert.Less(t, len(filtered), len(full),
 		"the fixed-seed game must contain noisy positions for this test to be meaningful")
@@ -279,11 +281,11 @@ func TestGameFilterMate(t *testing.T) {
 	start := newOpeningBoard(7, 8)
 	startFEN := start.FEN()
 
-	full := newGameGen(base).Game(t.Context(), mustBoard(t, startFEN))
+	full := newGameGen(base, noSampling).Game(t.Context(), mustBoard(t, startFEN))
 
 	filterConfig := base
 	filterConfig.FilterMate = true
-	filtered := newGameGen(filterConfig).Game(t.Context(), mustBoard(t, startFEN))
+	filtered := newGameGen(filterConfig, noSampling).Game(t.Context(), mustBoard(t, startFEN))
 
 	assert.Less(t, len(filtered), len(full),
 		"the fixed-seed game must contain mate scores for this test to be meaningful")
@@ -316,11 +318,11 @@ func TestGameFilterInCheck(t *testing.T) {
 	start := newOpeningBoard(7, 8)
 	startFEN := start.FEN()
 
-	full := newGameGen(base).Game(t.Context(), mustBoard(t, startFEN))
+	full := newGameGen(base, noSampling).Game(t.Context(), mustBoard(t, startFEN))
 
 	filterConfig := base
 	filterConfig.FilterInCheck = true
-	filtered := newGameGen(filterConfig).Game(t.Context(), mustBoard(t, startFEN))
+	filtered := newGameGen(filterConfig, noSampling).Game(t.Context(), mustBoard(t, startFEN))
 
 	assert.Less(t, len(filtered), len(full),
 		"the fixed-seed game must contain in-check positions for this test to be meaningful")
@@ -357,8 +359,8 @@ func TestGameTBCorrection(t *testing.T) {
 	startFEN := "4k3/8/8/8/8/8/8/R3K3 w - - 0 1"
 	tb := newTablebase(t)
 
-	plain := newGameGen(config).Game(t.Context(), mustBoard(t, startFEN))
-	corrected := newTBGameGen(config, tb).Game(t.Context(), mustBoard(t, startFEN))
+	plain := newGameGen(config, noSampling).Game(t.Context(), mustBoard(t, startFEN))
+	corrected := newTBGameGen(config, tb, noSampling).Game(t.Context(), mustBoard(t, startFEN))
 
 	require.Len(t, corrected, len(plain))
 	for i := range plain {
@@ -385,13 +387,43 @@ func TestGameTBCorrection(t *testing.T) {
 	}
 	start := newOpeningBoard(7, 8)
 	startFEN = start.FEN()
-	positions := newTBGameGen(playout, tb).Game(t.Context(), mustBoard(t, startFEN))
+	positions := newTBGameGen(playout, tb, noSampling).Game(t.Context(), mustBoard(t, startFEN))
 
 	require.NotEmpty(t, positions)
 	for i, p := range positions[1:] {
 		assert.Equal(t, positions[0].WDL, p.WDL,
 			"full material misses everywhere, position %d must keep the game result", i+1)
 	}
+}
+
+// TestGameBinIx plays a full-material game (captures change the material) and
+// asserts every position's BinIx equals the discretiser pipeline's output for
+// that position's own board and WDL, computed independently from the recorded
+// FEN chain. The game must span several bins so the test is sensitive to the
+// backward walk feeding the wrong board into the pipeline.
+func TestGameBinIx(t *testing.T) {
+	ds := sampling.NewCombined(sampling.Phase{}, sampling.Outcome{})
+	config := client.ClientConfig{
+		SoftNodes: 2_000,
+		HardNodes: 8_000_000,
+	}
+	start := newOpeningBoard(7, 8)
+	startFEN := start.FEN()
+
+	positions := newGameGen(config, ds).Game(t.Context(), mustBoard(t, startFEN))
+
+	require.NotEmpty(t, positions)
+	bins := make(map[int]bool)
+	for i, p := range positions {
+		b := mustBoard(t, p.FEN)
+		want := ds.Value(sampling.BWDL{B: b, WDL: p.WDL})
+
+		assert.Equal(t, want, p.BinIx, "position %d bin index", i)
+		assert.GreaterOrEqual(t, p.BinIx, 0)
+		assert.Less(t, p.BinIx, ds.Dim())
+		bins[p.BinIx] = true
+	}
+	assert.Greater(t, len(bins), 1, "the game must span several bins to be discriminating")
 }
 
 // TestGameDeterministic asserts the game is a pure function of the starting
@@ -405,8 +437,8 @@ func TestGameDeterministic(t *testing.T) {
 
 	// two independent boards from the same seeded opening: identical starting
 	// positions without copying boards
-	a := newGameGen(config).Game(t.Context(), newOpeningBoard(7, 8))
-	b := newGameGen(config).Game(t.Context(), newOpeningBoard(7, 8))
+	a := newGameGen(config, noSampling).Game(t.Context(), newOpeningBoard(7, 8))
+	b := newGameGen(config, noSampling).Game(t.Context(), newOpeningBoard(7, 8))
 
 	require.NotEmpty(t, a)
 	assert.Equal(t, a, b)

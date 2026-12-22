@@ -6,6 +6,6 @@ import (
 )
 
 type BWDL struct {
-	b   *board.Board
-	wdl shim.WDL
+	B   *board.Board
+	WDL shim.WDL
 }

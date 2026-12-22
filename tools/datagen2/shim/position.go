@@ -14,6 +14,7 @@ type Position struct {
 	BM    move.Move
 	Score chess.Score
 	WDL   WDL
+	BinIx int
 }
 
 type WDL byte
