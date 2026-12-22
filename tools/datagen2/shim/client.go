@@ -14,27 +14,27 @@ type Client struct {
 	grpc pb.DatagenClient
 }
 
-func NewClient(host string, port int) (Client, error) {
+func NewClient(host string, port int) (*Client, error) {
 	addr := fmt.Sprintf("%s:%d", host, port)
 
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		return Client{}, err
+		return nil, err
 	}
 
-	return Client{conn: conn, grpc: pb.NewDatagenClient(conn)}, nil
+	return &Client{conn: conn, grpc: pb.NewDatagenClient(conn)}, nil
 }
 
 func (c *Client) Close() error {
 	return c.conn.Close()
 }
 
-func (c *Client) RequestOpeningKey(ctx context.Context) (int, error) {
+func (c *Client) RequestOpeningKey(ctx context.Context) (int64, error) {
 	gKey, err := c.grpc.RequestOpeningKey(ctx, &pb.OpeningKeyRequest{})
 	if err != nil {
 		return 0, err
 	}
-	return int(gKey.GetSeed()), nil
+	return gKey.GetSeed(), nil
 }
 
 func (c *Client) SendPositions(ctx context.Context, positions Positions) (Buckets, error) {

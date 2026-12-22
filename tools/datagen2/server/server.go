@@ -20,20 +20,14 @@ import (
 
 type ServerConfig struct {
 	config.Config
-	openingSeed int
+	openingSeed int64
 }
 
 var serverConfig ServerConfig
 
 func Run(config *config.Config, args []string) int {
 	sFlags := flag.NewFlagSet("server", flag.ExitOnError)
-	sFlags.IntVar(
-		&serverConfig.openingSeed,
-		"opening seed",
-		0,
-		"random seed used for generating openings. Default 0 is a current time based seed.",
-	)
-	sFlags.IntVar(
+	sFlags.Int64Var(
 		&serverConfig.openingSeed,
 		"opening seed",
 		0,
@@ -45,8 +39,8 @@ func Run(config *config.Config, args []string) int {
 	serverConfig.Config = *config
 
 	if serverConfig.openingSeed == 0 {
-		serverConfig.openingSeed = time.Now().Nanosecond() ^ int(time.Now().UnixMicro())
-		slog.Info("opening seed", slog.Int("seed", serverConfig.openingSeed))
+		serverConfig.openingSeed = int64(time.Now().Nanosecond()) ^ time.Now().UnixMicro()
+		slog.Info("opening seed", slog.Int64("seed", serverConfig.openingSeed))
 	}
 
 	ctx := context.Background()
