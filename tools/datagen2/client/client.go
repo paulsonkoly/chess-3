@@ -170,19 +170,11 @@ func generators(ctx context.Context, client *shim.Client, output chan<- shim.Pos
 		rnd := rand.New(rand.NewPCG(uint64(key), uint64(time.Now().Nanosecond())))
 		s := search.New(1 * transp.MegaBytes)
 		og := NewOpeningGen(&clientConfig, s, rnd)
-		gg := NewGameGen(s, &clientConfig)
+		gg := NewGameGen(s, &clientConfig, tb)
 
 		for {
 			opening := og.Opening() // TODO pass context, and be cancel aware
 			positions := gg.Game(ctx, opening)
-
-			if tb != nil {
-				for i := range positions {
-					if wdl, err := tb.Lookup(positions[i].FEN); err == nil {
-						positions[i].WDL = wdl
-					}
-				}
-			}
 
 			// buckets.RLock()
 			// buckets.RUnlock()

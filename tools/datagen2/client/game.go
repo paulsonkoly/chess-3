@@ -11,16 +11,25 @@ import (
 )
 
 type GameGen struct {
-	search    *search.Search
-	positions []shim.Position
-	config    *ClientConfig
+	search     *search.Search
+	positions  []shim.Position
+	reversals  []reversal
+	recordedAt []int
+	config     *ClientConfig
+	tb         *Tablebase
 }
 
-func NewGameGen(search *search.Search, config *ClientConfig) *GameGen {
+type reversal struct {
+	bm  move.Move
+	rev board.Reverse
+}
+
+func NewGameGen(search *search.Search, config *ClientConfig, tb *Tablebase) *GameGen {
 	return &GameGen{
 		positions: make([]shim.Position, 0),
 		search:    search,
 		config:    config,
+		tb:        tb,
 	}
 }
 
@@ -50,6 +59,8 @@ func (gg *GameGen) filtered(b *board.Board, bm move.Move, score chess.Score) boo
 
 func (gg *GameGen) Game(ctx context.Context, b *board.Board) []shim.Position {
 	gg.positions = gg.positions[0:]
+	gg.reversals = gg.reversals[:0]
+	gg.recordedAt = gg.recordedAt[:0]
 	drawCounter := 0
 	winCounter := 0
 	var winSide chess.Color
@@ -64,6 +75,7 @@ func (gg *GameGen) Game(ctx context.Context, b *board.Board) []shim.Position {
 
 		if !gg.filtered(b, bm, score) {
 			gg.positions = append(gg.positions, shim.Position{FEN: b.FEN(), BM: bm, Score: score})
+			gg.recordedAt = append(gg.recordedAt, len(gg.reversals))
 		}
 
 		if bm == 0 {
@@ -111,12 +123,35 @@ func (gg *GameGen) Game(ctx context.Context, b *board.Board) []shim.Position {
 			break
 		}
 
-		b.MakeMove(bm)
+		rev := b.MakeMove(bm)
+		gg.reversals = append(gg.reversals, reversal{bm: bm, rev: rev})
 	}
 
-	for i := range gg.positions {
-		gg.positions[i].WDL = result
-	}
+	gg.correctWDL(b, result)
 
 	return gg.positions
+}
+
+func (gg *GameGen) correctWDL(b *board.Board, result shim.WDL) {
+	if gg.tb == nil {
+		for i := range gg.positions {
+			gg.positions[i].WDL = result
+		}
+		return
+	}
+
+	j := len(gg.reversals)
+	for i := len(gg.positions) - 1; i >= 0; i-- {
+		for j > gg.recordedAt[i] {
+			j--
+			u := gg.reversals[j]
+			b.UndoMove(u.bm, u.rev)
+		}
+
+		if wdl, err := gg.tb.Lookup(b); err == nil {
+			gg.positions[i].WDL = wdl
+		} else {
+			gg.positions[i].WDL = result
+		}
+	}
 }

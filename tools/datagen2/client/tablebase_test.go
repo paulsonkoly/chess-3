@@ -38,7 +38,7 @@ func TestTablebaseLookup(t *testing.T) {
 		{"7k/7P/8/8/8/8/8/K7 w - - 0 1", shim.Draw},
 		{"7k/7P/8/8/8/8/8/K7 b - - 0 1", shim.Draw},
 	} {
-		wdl, err := tb.Lookup(tt.fen)
+		wdl, err := tb.Lookup(mustBoard(t, tt.fen))
 		require.NoError(t, err, tt.fen)
 		assert.Equal(t, tt.want, wdl, tt.fen)
 	}
@@ -53,9 +53,9 @@ func TestTablebaseLookupMiss(t *testing.T) {
 	for _, fen := range []string{
 		chess.StartPosFEN,                // 32 men
 		"4k2r/8/8/8/8/8/8/4K3 w k - 0 1", // KRvK material, castling right
-		"not a fen",
+		"8/8/8/8/8/8/8/8 w - - 0 1",      // no kings
 	} {
-		_, err := tb.Lookup(fen)
+		_, err := tb.Lookup(mustBoard(t, fen))
 		assert.ErrorIs(t, err, client.ErrNoTBHit, fen)
 	}
 }

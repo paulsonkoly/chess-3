@@ -16,7 +16,12 @@ import (
 
 func newGameGen(config client.ClientConfig) *client.GameGen {
 	s := search.New(1 * transp.MegaBytes)
-	return client.NewGameGen(s, &config)
+	return client.NewGameGen(s, &config, nil)
+}
+
+func newTBGameGen(config client.ClientConfig, tb *client.Tablebase) *client.GameGen {
+	s := search.New(1 * transp.MegaBytes)
+	return client.NewGameGen(s, &config, tb)
 }
 
 // newOpeningBoard generates a deterministic opening position to start a game
@@ -77,10 +82,12 @@ func wdlFromScore(t *testing.T, fen string, score chess.Score, winMargin int) sh
 //   - every position is legal
 //   - every best move except possibly the last is legal in its position
 //   - consecutive FENs follow from playing the previous best move
-//   - a best move of 0 means the side to move has no legal moves (mate or
-//     stalemate) and is only allowed on the last position, and its WDL matches
-//     the board result; an adjudicated game ends with a playable best move
-//     that was never played
+//   - a best move of 0 means the game ended on the board: checkmate when the
+//     side to move is in check, otherwise a draw by stalemate, threefold
+//     repetition or the fifty move rule (the search returns a null move for
+//     rule draws even when legal moves exist); it is only allowed on the last
+//     position. An adjudicated game ends with a playable best move that was
+//     never played
 //
 // Game consumes the board it is given, so the starting board must be passed as
 // its FEN captured before the game.
@@ -98,15 +105,17 @@ func assertGameChain(t *testing.T, startFEN string, positions []shim.Position) {
 
 		if i == len(positions)-1 {
 			if p.BM == 0 {
-				assert.Zero(t, legalMoveCount(b),
-					"BM == 0 on the last position requires mate or stalemate")
-
-				// the game ended on the board: the WDL must follow from it
-				want := shim.Draw
 				if b.InCheck(b.STM) {
-					want = wdlOfWinner(b.STM.Flip())
+					assert.Zero(t, legalMoveCount(b), "mate must have no legal moves")
+					want := wdlOfWinner(b.STM.Flip())
+					assert.Equal(t, want, p.WDL, "terminal WDL must match the mate result")
+				} else {
+					assert.Equal(t, shim.Draw, p.WDL, "terminal WDL must be a draw")
+					if legalMoveCount(b) > 0 {
+						assert.True(t, b.Threefold() >= 3 || b.FiftyCnt >= 100,
+							"bm == 0 with legal moves requires a rule draw")
+					}
 				}
-				assert.Equal(t, want, p.WDL, "terminal WDL must match the board result")
 			}
 			break
 		}
@@ -330,6 +339,58 @@ func TestGameFilterInCheck(t *testing.T) {
 		pb, err := board.FromFEN(p.FEN)
 		require.NoError(t, err)
 		assert.False(t, pb.InCheck(pb.STM), "position %d has the side to move in check", i)
+	}
+}
+
+// TestGameTBCorrection plays a KRvK game that the weak search fails to win:
+// it shuffles until the fifty move rule ends it, so the raw game result is a
+// draw while every position is a tablebase win for White. The correction must
+// override every position's WDL with the tablebase verdict, proving the
+// backward walk reads each position's own reconstructed board rather than the
+// final one. A full-material game is also run: every position misses and keeps
+// the game result.
+func TestGameTBCorrection(t *testing.T) {
+	config := client.ClientConfig{
+		SoftNodes: 2_000,
+		HardNodes: 8_000_000,
+	}
+	startFEN := "4k3/8/8/8/8/8/8/R3K3 w - - 0 1"
+	tb := newTablebase(t)
+
+	plain := newGameGen(config).Game(t.Context(), mustBoard(t, startFEN))
+	corrected := newTBGameGen(config, tb).Game(t.Context(), mustBoard(t, startFEN))
+
+	require.Len(t, corrected, len(plain))
+	for i := range plain {
+		require.Equal(t, plain[i].FEN, corrected[i].FEN,
+			"correction must not disturb the game at position %d", i)
+	}
+	assertGameChain(t, startFEN, plain)
+
+	gameResult := plain[0].WDL
+	require.Equal(t, shim.Draw, gameResult, "the fixed-seed game must end in a rule draw")
+
+	for i, p := range corrected {
+		verdict, err := tb.Lookup(mustBoard(t, p.FEN))
+		require.NoError(t, err, "position %d must be in the tablebase", i)
+		require.NotEqual(t, gameResult, verdict,
+			"the tablebase must contradict the game result for this test to discriminate")
+
+		assert.Equal(t, verdict, p.WDL, "position %d must carry the tablebase verdict", i)
+	}
+
+	playout := client.ClientConfig{
+		SoftNodes: 2_000,
+		HardNodes: 8_000_000,
+	}
+	start := newOpeningBoard(7, 8)
+	startFEN = start.FEN()
+	positions := newTBGameGen(playout, tb).Game(t.Context(), mustBoard(t, startFEN))
+
+	require.NotEmpty(t, positions)
+	for i, p := range positions[1:] {
+		assert.Equal(t, positions[0].WDL, p.WDL,
+			"full material misses everywhere, position %d must keep the game result", i+1)
 	}
 }
 

@@ -41,15 +41,13 @@ func (tb *Tablebase) Close() {
 	C.tb_free()
 }
 
-func (tb *Tablebase) Lookup(fen string) (shim.WDL, error) {
-	b, err := board.FromFEN(fen)
-	if err != nil {
-		return shim.Draw, ErrNoTBHit
-	}
-
+func (tb *Tablebase) Lookup(b *board.Board) (shim.WDL, error) {
+	ep := b.EnPassant
 	if err := b.Valid(); err != nil {
 		return shim.Draw, ErrNoTBHit
 	}
+	probeEP := b.EnPassant
+	b.EnPassant = ep
 
 	res := C.tb_probe_wdl(
 		C.uint64_t(b.Colors[chess.White]),
@@ -62,7 +60,7 @@ func (tb *Tablebase) Lookup(fen string) (shim.WDL, error) {
 		C.uint64_t(b.Pieces[chess.Pawn]),
 		C.unsigned(0),
 		C.unsigned(b.Castles),
-		C.unsigned(b.EnPassant),
+		C.unsigned(probeEP),
 		C.bool(b.STM == chess.White),
 	)
 
