@@ -18,6 +18,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/paulsonkoly/chess-3/search"
+	"github.com/paulsonkoly/chess-3/tools/datagen2/app"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/config"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/sampling"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
@@ -118,19 +119,29 @@ func Run(config *config.Config, args []string) int {
 
 	positions := make(chan shim.Position, PositionQueueDepth)
 
+	failed := false
+
 	wg.Go(func() {
 		if err := generators(ctx, client, combined, positions); err != nil {
-			panic(err)
+			slog.Error("generator failed", "error", err)
+			stop()
+			failed = true
 		}
 	})
 
 	wg.Go(func() {
 		if err := batchCollector(ctx, client, positions); err != nil {
-			panic(err)
+			slog.Error("batch collector failed", "error", err)
+			stop()
+			failed = true
 		}
 	})
 
 	wg.Wait()
+
+	if failed {
+		return app.ExitFailure
+	}
 
 	return 0
 }

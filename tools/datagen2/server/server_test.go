@@ -51,7 +51,7 @@ func TestEpdWriter(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- epdWriter(ctx, out, counters, input, output) }()
+	go func() { done <- epdWriter(ctx, out, counters, 0, input, output) }()
 
 	w := func(fen string, wdl shim.WDL, bin int) shim.Position {
 		return shim.Position{FEN: fen, WDL: wdl, BinIx: bin}
@@ -96,6 +96,52 @@ n; 0.0
 o; 0.5
 `
 	assert.Equal(t, expected, string(data), "only accepted positions are written, in acceptance order")
+}
+
+// TestEpdWriterPositionsTarget pins the stop condition: the writer exits
+// cleanly once the target number of positions has been written, stopping mid
+// batch so the file never exceeds the target, and still replying to the
+// in flight SendPositions call so the grpc handler never waits on an exited
+// writer.
+func TestEpdWriterPositionsTarget(t *testing.T) {
+	epdPath := filepath.Join(t.TempDir(), "data.epd")
+	out, err := os.Create(epdPath)
+	require.NoError(t, err)
+
+	counters := make([]int, 3)
+	input := make(chan *shim.Positions)
+	output := make(chan *shim.Buckets)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- epdWriter(ctx, out, counters, 3, input, output) }()
+
+	w := func(fen string, bin int) shim.Position {
+		return shim.Position{FEN: fen, WDL: shim.Draw, BinIx: bin}
+	}
+
+	// 2 accepted, target not reached yet
+	input <- &shim.Positions{Positions: []shim.Position{w("a", 0), w("b", 1)}}
+	assert.Equal(t, []int32{1, 1, 0}, (<-output).Count)
+
+	// bin 2 is the only one strictly below the max: 1 accepted hits the target
+	// inside the batch, the second position is not written and the batch still
+	// gets its reply
+	input <- &shim.Positions{Positions: []shim.Position{w("c", 2), w("d", 2)}}
+	assert.Equal(t, []int32{1, 1, 1}, (<-output).Count)
+
+	require.NoError(t, <-done, "writer must exit cleanly once the target is reached")
+
+	data, err := os.ReadFile(epdPath)
+	require.NoError(t, err)
+
+	expected := `a; 0.5
+b; 0.5
+c; 0.5
+`
+	assert.Equal(t, expected, string(data), "exactly the target number of positions are written")
+
+	cancel()
 }
 
 func TestValidate(t *testing.T) {
@@ -178,6 +224,12 @@ func TestValidate(t *testing.T) {
 	t.Run("sample per game", func(t *testing.T) {
 		cfg := good()
 		cfg.SamplePerGame = -1
+		assert.Error(t, cfg.validate())
+	})
+
+	t.Run("positions", func(t *testing.T) {
+		cfg := good()
+		cfg.positions = -1
 		assert.Error(t, cfg.validate())
 	})
 }

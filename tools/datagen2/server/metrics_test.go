@@ -28,7 +28,7 @@ func TestMetricsEpdWriterCounts(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- epdWriter(ctx, out, counters, input, output) }()
+	go func() { done <- epdWriter(ctx, out, counters, 0, input, output) }()
 
 	beforeReceived := testutil.ToFloat64(positionsReceived)
 	beforeWritten := testutil.ToFloat64(positionsWritten)
@@ -50,7 +50,7 @@ func TestMetricsEpdWriterCounts(t *testing.T) {
 	assert.Equal(t, float64(1), testutil.ToFloat64(bucketGauge(1))-beforeB1)
 	assert.Equal(t, float64(0), testutil.ToFloat64(bucketGauge(2))-beforeB2)
 
-	// bin 1 is the unique max now: received but rejected
+	// bin 1 is at the max: received but rejected
 	input <- &shim.Positions{Positions: []shim.Position{{FEN: "d", WDL: shim.Draw, BinIx: 1}}}
 	<-output
 

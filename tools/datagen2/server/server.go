@@ -33,6 +33,7 @@ type ServerConfig struct {
 	config.Config
 	openingSeed int64
 	epd         string
+	positions   int
 
 	shim.GameConfig
 }
@@ -42,6 +43,7 @@ var serverConfig ServerConfig
 func Run(config *config.Config, args []string) int {
 	sFlags := flag.NewFlagSet("server", flag.ExitOnError)
 	sFlags.StringVar(&serverConfig.epd, "epd", "", "epd file name for the final positions database")
+	sFlags.IntVar(&serverConfig.positions, "positions", 0, "stop after this many positions have been written, 0 disables")
 	sFlags.Int64Var(
 		&serverConfig.openingSeed,
 		"openingSeed",
@@ -124,14 +126,21 @@ func Run(config *config.Config, args []string) int {
 		slog.Error("failed to create epd file", "file", serverConfig.epd, "error", err)
 		return app.ExitFailure
 	}
-	defer out.Close()
+	defer func() {
+		if err := out.Close(); err != nil {
+			slog.Error("failed to close epd file", "file", serverConfig.epd, "error", err)
+		}
+	}()
 
 	eg := errgroup.Group{}
 	shutdown := make(chan struct{})
 
 	eg.Go(func() error {
 		defer close(shutdown)
-		err := epdWriter(ctx, out, counters, positionsIn, bucketsOut)
+		err := epdWriter(ctx, out, counters, serverConfig.positions, positionsIn, bucketsOut)
+		// the writer owns the stop conditions: target reached or a write
+		// failure stops the rest of the server, not just the writer
+		cancel()
 		if err != nil && !errors.Is(err, context.Canceled) {
 			return fmt.Errorf("epd writer: %w", err)
 		}
@@ -217,11 +226,17 @@ func Run(config *config.Config, args []string) int {
 	return 0
 }
 
-func epdWriter(ctx context.Context, out io.Writer, counters []int, input <-chan *shim.Positions, output chan<- *shim.Buckets) error {
+func epdWriter(ctx context.Context, out io.Writer, counters []int, target int, input <-chan *shim.Positions, output chan<- *shim.Buckets) (err error) {
 	outB := bufio.NewWriter(out)
-	defer outB.Flush()
+	defer func() {
+		if flushErr := outB.Flush(); err == nil {
+			err = flushErr
+		}
+	}()
 
 	bucketsInit(len(counters))
+
+	written := 0
 
 	for {
 		select {
@@ -244,12 +259,25 @@ func epdWriter(ctx context.Context, out io.Writer, counters []int, input <-chan 
 					if _, err := fmt.Fprintf(outB, "%s; %.1f\n", p.FEN, wdlToEPD(p.WDL)); err != nil {
 						return err
 					}
+
+					written++
+					if target > 0 && written >= target {
+						break
+					}
 				}
 			}
 
+			// reply to the in flight SendPositions call even when the target
+			// was hit inside this batch, so the handler never waits on a
+			// writer that has already exited
 			select {
 			case output <- &shim.Buckets{Count: snapshot(counters)}:
 			case <-ctx.Done():
+				return nil
+			}
+
+			if target > 0 && written >= target {
+				slog.Info("positions target reached", slog.Int("written", written))
 				return nil
 			}
 		}
@@ -313,6 +341,10 @@ func (sc *ServerConfig) validate() error {
 
 	if sc.SamplePerGame < 0 {
 		return fmt.Errorf("samplePerGame %d must not be negative", sc.SamplePerGame)
+	}
+
+	if sc.positions < 0 {
+		return fmt.Errorf("positions %d must not be negative", sc.positions)
 	}
 
 	return nil
