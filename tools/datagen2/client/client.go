@@ -10,6 +10,7 @@ import (
 
 	"github.com/paulsonkoly/chess-3/search"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/config"
+	"github.com/paulsonkoly/chess-3/tools/datagen2/sampling"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
 	"github.com/paulsonkoly/chess-3/transp"
 )
@@ -48,6 +49,10 @@ type ClientConfig struct {
 	FilterInCheck bool
 
 	TBPath string
+
+	samplePhase     bool
+	sampleOutcome   bool
+	sampleImbalance bool
 }
 
 var clientConfig ClientConfig
@@ -88,6 +93,10 @@ func Run(config *config.Config, args []string) int {
 	cFlags.BoolVar(&clientConfig.FilterInCheck, "filterInCheck", true, "omit positions where the side to move is in check from the output")
 
 	cFlags.StringVar(&clientConfig.TBPath, "tbPath", "", "path to the syzygy tablebase directory for WDL correction, empty to disable")
+
+	flag.BoolVar(&clientConfig.samplePhase, "samplePhase", true, "sample positions for game phase")
+	flag.BoolVar(&clientConfig.sampleOutcome, "sampleOutcome", true, "sample positions for outcome")
+	flag.BoolVar(&clientConfig.sampleImbalance, "sampleImbalance", false, "sample positions for material imbalance")
 
 	cFlags.Parse(args)
 
@@ -140,6 +149,18 @@ func generators(ctx context.Context, client *shim.Client, output chan<- shim.Pos
 			return err
 		}
 		defer tb.Close()
+	}
+
+	ds := make([]sampling.Discretiser, 0)
+
+	if clientConfig.sampleImbalance {
+		ds = append(ds, sampling.Imbalance{})
+	}
+	if clientConfig.samplePhase {
+		ds = append(ds, sampling.Phase{})
+	}
+	if clientConfig.sampleOutcome {
+		ds = append(ds, sampling.Outcome{})
 	}
 
 	wg := sync.WaitGroup{}
