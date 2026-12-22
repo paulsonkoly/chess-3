@@ -21,14 +21,23 @@ var (
 		Name: "server_bucket_positions",
 		Help: "current number of accepted positions per sampling bucket",
 	}, []string{"bucket"})
+
+	bucketReceived = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "server_bucket_received_total",
+		Help: "positions received from clients per sampling bucket",
+	}, []string{"bucket"})
 )
 
 func init() {
-	prometheus.MustRegister(positionsReceived, positionsWritten, bucketPositions)
+	prometheus.MustRegister(positionsReceived, positionsWritten, bucketPositions, bucketReceived)
 }
 
 func bucketGauge(bin int) prometheus.Gauge {
 	return bucketPositions.WithLabelValues(strconv.Itoa(bin))
+}
+
+func bucketReceivedCounter(bin int) prometheus.Counter {
+	return bucketReceived.WithLabelValues(strconv.Itoa(bin))
 }
 
 // bucketsInit publishes one series per bucket from the first scrape, even
@@ -36,5 +45,6 @@ func bucketGauge(bin int) prometheus.Gauge {
 func bucketsInit(dim int) {
 	for i := range dim {
 		bucketGauge(i)
+		bucketReceivedCounter(i)
 	}
 }

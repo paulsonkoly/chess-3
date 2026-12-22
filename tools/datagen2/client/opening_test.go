@@ -29,7 +29,7 @@ func newOpeningGen(seed uint64, depth, margin, softNodes int) *client.OpeningGen
 		SoftNodes:     softNodes,
 		HardNodes:     8_000_000,
 	}
-	return client.NewOpeningGen(&config, s, rnd)
+	return client.NewOpeningGen(&config, s, rnd, nil)
 }
 
 // legalMoveCount counts the fully legal moves of b.

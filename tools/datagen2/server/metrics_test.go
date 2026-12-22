@@ -35,6 +35,9 @@ func TestMetricsEpdWriterCounts(t *testing.T) {
 	beforeB0 := testutil.ToFloat64(bucketGauge(0))
 	beforeB1 := testutil.ToFloat64(bucketGauge(1))
 	beforeB2 := testutil.ToFloat64(bucketGauge(2))
+	beforeR0 := testutil.ToFloat64(bucketReceivedCounter(0))
+	beforeR1 := testutil.ToFloat64(bucketReceivedCounter(1))
+	beforeR2 := testutil.ToFloat64(bucketReceivedCounter(2))
 
 	input <- &shim.Positions{Positions: []shim.Position{
 		{FEN: "a", WDL: shim.Draw, BinIx: 0},
@@ -49,6 +52,9 @@ func TestMetricsEpdWriterCounts(t *testing.T) {
 	assert.Equal(t, float64(1), testutil.ToFloat64(bucketGauge(0))-beforeB0)
 	assert.Equal(t, float64(1), testutil.ToFloat64(bucketGauge(1))-beforeB1)
 	assert.Equal(t, float64(0), testutil.ToFloat64(bucketGauge(2))-beforeB2)
+	assert.Equal(t, float64(1), testutil.ToFloat64(bucketReceivedCounter(0))-beforeR0)
+	assert.Equal(t, float64(2), testutil.ToFloat64(bucketReceivedCounter(1))-beforeR1)
+	assert.Equal(t, float64(0), testutil.ToFloat64(bucketReceivedCounter(2))-beforeR2)
 
 	// bin 1 is at the max: received but rejected
 	input <- &shim.Positions{Positions: []shim.Position{{FEN: "d", WDL: shim.Draw, BinIx: 1}}}

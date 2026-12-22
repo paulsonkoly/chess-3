@@ -35,8 +35,9 @@ const (
 )
 
 type ClientConfig struct {
-	Threads int
-	TBPath  string
+	Threads     int
+	TBPath      string
+	OpeningBook string
 
 	shim.GameConfig
 }
@@ -52,6 +53,7 @@ func Run(config *config.Config, args []string) int {
 		"Number of working threads. 0 is num cpus.")
 
 	cFlags.StringVar(&clientConfig.TBPath, "tbPath", "", "path to the syzygy tablebase directory for WDL correction, empty to disable")
+	cFlags.StringVar(&clientConfig.OpeningBook, "openingBook", "", "path to an epd opening book of endgame positions, empty disables; every thread starts every game from a book position")
 
 	cFlags.Parse(args)
 
@@ -80,6 +82,14 @@ func Run(config *config.Config, args []string) int {
 
 	if clientConfig.TBPath != "" && !clientConfig.TBCorrect {
 		slog.Warn("tbPath given but the server did not ask for tablebase correction, ignoring it")
+	}
+
+	var book *Book
+	if clientConfig.OpeningBook != "" {
+		book, err = LoadBook(clientConfig.OpeningBook)
+		if err != nil {
+			panic(fmt.Errorf("opening book: %w", err))
+		}
 	}
 
 	ds := make([]sampling.Discretiser, 0)
@@ -122,7 +132,7 @@ func Run(config *config.Config, args []string) int {
 	failed := false
 
 	wg.Go(func() {
-		if err := generators(ctx, client, combined, positions); err != nil {
+		if err := generators(ctx, client, combined, book, positions); err != nil {
 			slog.Error("generator failed", "error", err)
 			stop()
 			failed = true
@@ -146,7 +156,7 @@ func Run(config *config.Config, args []string) int {
 	return 0
 }
 
-func generators(ctx context.Context, client *shim.Client, ds sampling.Combined, output chan<- shim.Position) error {
+func generators(ctx context.Context, client *shim.Client, ds sampling.Combined, book *Book, output chan<- shim.Position) error {
 	key, err := client.RequestOpeningKey(ctx)
 	if err != nil {
 		return err
@@ -167,7 +177,7 @@ func generators(ctx context.Context, client *shim.Client, ds sampling.Combined, 
 		// TODO if we need uint64, let's thread uint64 from the beginning
 		rnd := rand.New(rand.NewPCG(uint64(key), uint64(time.Now().Nanosecond())))
 		s := search.New(1 * transp.MegaBytes)
-		og := NewOpeningGen(&clientConfig, s, rnd)
+		og := NewOpeningGen(&clientConfig, s, rnd, book)
 		gg := NewGameGen(s, &clientConfig, tb, ds)
 
 		wg.Go(func() {

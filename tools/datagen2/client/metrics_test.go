@@ -29,7 +29,7 @@ func TestMetricsFilteredCounts(t *testing.T) {
 		FilterNoisy: true, FilterMate: true, FilterInCheck: true,
 	}
 	s := search.New(1 * transp.MegaBytes)
-	og := NewOpeningGen(&config, s, rand.New(rand.NewPCG(7, 0)))
+	og := NewOpeningGen(&config, s, rand.New(rand.NewPCG(7, 0)), nil)
 	start := og.Opening(t.Context())
 	gg := NewGameGen(s, &config, nil, sampling.NewCombined())
 
@@ -53,7 +53,7 @@ func TestMetricsFilteredDisabled(t *testing.T) {
 		OpeningDepth: 8, OpeningMargin: -1,
 	}
 	s := search.New(1 * transp.MegaBytes)
-	og := NewOpeningGen(&config, s, rand.New(rand.NewPCG(7, 0)))
+	og := NewOpeningGen(&config, s, rand.New(rand.NewPCG(7, 0)), nil)
 	start := og.Opening(t.Context())
 	gg := NewGameGen(s, &config, nil, sampling.NewCombined())
 

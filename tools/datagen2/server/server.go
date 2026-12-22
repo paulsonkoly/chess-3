@@ -250,6 +250,8 @@ func epdWriter(ctx context.Context, out io.Writer, counters []int, target int, i
 					continue
 				}
 
+				bucketReceivedCounter(p.BinIx).Inc()
+
 				if slices.Min(counters) == slices.Max(counters) || counters[p.BinIx] < slices.Max(counters) {
 					counters[p.BinIx]++
 
