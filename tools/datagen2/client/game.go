@@ -3,6 +3,8 @@ package client
 import (
 	"context"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/paulsonkoly/chess-3/board"
 	"github.com/paulsonkoly/chess-3/chess"
 	"github.com/paulsonkoly/chess-3/move"
@@ -43,21 +45,21 @@ func winWDL(c chess.Color) shim.WDL {
 	return shim.BlackWins
 }
 
-func (gg *GameGen) filtered(b *board.Board, bm move.Move, score chess.Score) bool {
+func (gg *GameGen) filtered(b *board.Board, bm move.Move, score chess.Score) (prometheus.Counter, bool) {
 	if bm != 0 && gg.config.FilterNoisy &&
 		(bm.Promo() != chess.NoPiece || b.SquaresToPiece[bm.To()] != chess.NoPiece) {
-		return true
+		return filteredNoisy, true
 	}
 
 	if gg.config.FilterMate && score.IsMate() {
-		return true
+		return filteredMate, true
 	}
 
 	if gg.config.FilterInCheck && b.InCheck(b.STM) {
-		return true
+		return filteredInCheck, true
 	}
 
-	return false
+	return nil, false
 }
 
 func (gg *GameGen) Game(ctx context.Context, b *board.Board) []shim.Position {
@@ -76,7 +78,9 @@ func (gg *GameGen) Game(ctx context.Context, b *board.Board) []shim.Position {
 			search.WithNodes(gg.config.HardNodes),
 			search.WithOutput(nil))
 
-		if !gg.filtered(b, bm, score) {
+		if filtered, skip := gg.filtered(b, bm, score); skip {
+			filtered.Inc()
+		} else {
 			gg.positions = append(gg.positions, shim.Position{FEN: b.FEN(), BM: bm, Score: score})
 			gg.recordedAt = append(gg.recordedAt, len(gg.reversals))
 		}

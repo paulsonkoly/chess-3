@@ -3,10 +3,16 @@ package client
 import (
 	"context"
 	"flag"
+	"fmt"
+	"log/slog"
 	"math/rand/v2"
+	"net"
+	"net/http"
 	"runtime"
 	"sync"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/paulsonkoly/chess-3/search"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/config"
@@ -116,6 +122,19 @@ func Run(config *config.Config, args []string) int {
 	combined := sampling.NewCombined(ds...)
 	buckets = Buckets{counters: make([]int, combined.Dim())}
 
+	if config.MetricsPort != 0 {
+		metricsLis, err := net.Listen("tcp", fmt.Sprintf("%s:%d", config.Host, config.MetricsPort))
+		if err != nil {
+			panic(err)
+		}
+
+		go func() {
+			if err := http.Serve(metricsLis, promhttp.Handler()); err != nil {
+				slog.Error("client metrics serve failed", "error", err)
+			}
+		}()
+	}
+
 	wg := sync.WaitGroup{}
 
 	ctx := context.Background()
@@ -175,6 +194,7 @@ func generators(ctx context.Context, client *shim.Client, ds sampling.Combined, 
 		for {
 			opening := og.Opening() // TODO pass context, and be cancel aware
 			positions := gg.Game(ctx, opening)
+			gamesTotal.Inc()
 
 			if clientConfig.SamplePerGame > 0 {
 				positions = selectPositions(positions, buckets.Snapshot(), clientConfig.SamplePerGame, rnd)
@@ -219,5 +239,7 @@ func batchCollector(ctx context.Context, client *shim.Client, input <-chan shim.
 		if err := buckets.Update(snap); err != nil {
 			return err
 		}
+
+		positionsPushed.Add(float64(len(positions.Positions)))
 	}
 }
