@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"testing"
 
 	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
@@ -27,6 +28,28 @@ func validGameConfig() shim.GameConfig {
 
 		SamplePerGame: 15,
 	}
+}
+
+// TestEpdWriter feeds batches into the channel pair and pins the counting
+// behaviour: per bin increments accumulate across batches and out of range bin
+// indices from a misconfigured client are skipped instead of crashing.
+func TestEpdWriter(t *testing.T) {
+	counters := make([]int, 3)
+	input := make(chan *shim.Positions)
+	output := make(chan *shim.Buckets)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- epdWriter(ctx, counters, input, output) }()
+
+	input <- &shim.Positions{Positions: []shim.Position{{BinIx: 1}, {BinIx: 1}, {BinIx: 5}}}
+	assert.Equal(t, []int32{0, 2, 0}, (<-output).Count)
+
+	input <- &shim.Positions{Positions: []shim.Position{{BinIx: 0}}}
+	assert.Equal(t, []int32{1, 2, 0}, (<-output).Count)
+
+	cancel()
+	assert.NoError(t, <-done, "epdWriter must exit cleanly on cancellation")
 }
 
 func TestValidate(t *testing.T) {

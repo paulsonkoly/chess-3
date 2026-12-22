@@ -47,18 +47,7 @@ func (c *Client) GetConfig(ctx context.Context) (GameConfig, error) {
 }
 
 func (c *Client) SendPositions(ctx context.Context, positions Positions) (Buckets, error) {
-	pbPositions := &pb.Positions{Positions: make([]*pb.Position, 0, len(positions.Positions))}
-	for _, p := range positions.Positions {
-		pbPositions.Positions = append(pbPositions.Positions, &pb.Position{
-			Fen:      p.FEN,
-			Wdl:      int32(p.WDL),
-			BestMove: int32(p.BM),
-			Score:    int32(p.Score),
-			Bucket:   int32(p.BinIx),
-		})
-	}
-
-	resp, err := c.grpc.SendPositions(ctx, pbPositions)
+	resp, err := c.grpc.SendPositions(ctx, positions.Proto())
 	if err != nil {
 		return Buckets{}, err
 	}

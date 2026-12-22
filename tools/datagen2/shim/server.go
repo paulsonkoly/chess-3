@@ -7,11 +7,16 @@ import (
 
 	pb "github.com/paulsonkoly/chess-3/tools/datagen2/grpc/datagen"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type ServerConfig struct {
 	GameConfig  GameConfig
 	OpeningSeed int64
+
+	Positions chan<- *Positions
+	Buckets   <-chan *Buckets
 }
 
 type Server struct {
@@ -21,7 +26,12 @@ type Server struct {
 
 func NewServer(cfg ServerConfig) *Server {
 	grpcServer := grpc.NewServer()
-	s := datagenServer{gameConfig: cfg.GameConfig, openingSeed: cfg.OpeningSeed}
+	s := datagenServer{
+		gameConfig:  cfg.GameConfig,
+		openingSeed: cfg.OpeningSeed,
+		positions:   cfg.Positions,
+		buckets:     cfg.Buckets,
+	}
 	pb.RegisterDatagenServer(grpcServer, s)
 	return &Server{datagen: s, grpc: grpcServer}
 }
@@ -48,6 +58,8 @@ type datagenServer struct {
 	pb.UnimplementedDatagenServer
 	gameConfig  GameConfig
 	openingSeed int64
+	positions   chan<- *Positions
+	buckets     <-chan *Buckets
 }
 
 func (s datagenServer) GetConfig(context.Context, *pb.ConfigRequest) (*pb.Config, error) {
@@ -58,6 +70,19 @@ func (s datagenServer) RequestOpeningKey(context.Context, *pb.OpeningKeyRequest)
 	return &pb.OpeningKey{Seed: s.openingSeed}, nil
 }
 
-func (s datagenServer) SendPositions(context.Context, *pb.Positions) (*pb.Buckets, error) {
-	return &pb.Buckets{}, nil
+func (s datagenServer) SendPositions(ctx context.Context, req *pb.Positions) (*pb.Buckets, error) {
+	positions := PositionsFromProto(req)
+
+	select {
+	case s.positions <- positions:
+	case <-ctx.Done():
+		return nil, status.Error(codes.Canceled, "client gone")
+	}
+
+	select {
+	case buckets := <-s.buckets:
+		return buckets.Proto(), nil
+	case <-ctx.Done():
+		return nil, status.Error(codes.Canceled, "client gone")
+	}
 }

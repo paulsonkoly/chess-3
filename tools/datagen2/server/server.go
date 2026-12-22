@@ -14,9 +14,15 @@ import (
 
 	"github.com/paulsonkoly/chess-3/tools/datagen2/app"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/config"
+	"github.com/paulsonkoly/chess-3/tools/datagen2/sampling"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"golang.org/x/sync/errgroup"
+)
+
+const (
+	positionsQueueDepth = 16
+	bucketsQueueDepth   = 16
 )
 
 type ServerConfig struct {
@@ -66,7 +72,6 @@ func Run(config *config.Config, args []string) int {
 	sFlags.BoolVar(&serverConfig.SampleImbalance, "sampleImbalance", false, "sample positions for material imbalance")
 
 	sFlags.Parse(args)
-
 	if serverConfig.openingSeed == 0 {
 		serverConfig.openingSeed = int64(time.Now().Nanosecond()) ^ time.Now().UnixMicro()
 		slog.Info("opening seed", slog.Int64("seed", serverConfig.openingSeed))
@@ -85,12 +90,30 @@ func Run(config *config.Config, args []string) int {
 	ctx, sigCleanup := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer sigCleanup()
 
+	ds := make([]sampling.Discretiser, 0)
+
+	if serverConfig.SampleImbalance {
+		ds = append(ds, sampling.Imbalance{})
+	}
+	if serverConfig.SamplePhase {
+		ds = append(ds, sampling.Phase{})
+	}
+	if serverConfig.SampleOutcome {
+		ds = append(ds, sampling.Outcome{})
+	}
+
+	combined := sampling.NewCombined(ds...)
+	counters := make([]int, combined.Dim())
+
+	positionsIn := make(chan *shim.Positions, positionsQueueDepth)
+	bucketsOut := make(chan *shim.Buckets, bucketsQueueDepth)
+
 	eg := errgroup.Group{}
 	shutdown := make(chan struct{})
 
 	eg.Go(func() error {
 		defer close(shutdown)
-		err := epdWriter(ctx)
+		err := epdWriter(ctx, counters, positionsIn, bucketsOut)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			return fmt.Errorf("epd writer: %w", err)
 		}
@@ -140,6 +163,8 @@ func Run(config *config.Config, args []string) int {
 	srv := shim.NewServer(shim.ServerConfig{
 		GameConfig:  serverConfig.GameConfig,
 		OpeningSeed: serverConfig.openingSeed,
+		Positions:   positionsIn,
+		Buckets:     bucketsOut,
 	})
 
 	eg.Go(func() error {
@@ -174,14 +199,33 @@ func Run(config *config.Config, args []string) int {
 	return 0
 }
 
-func epdWriter(ctx context.Context) error {
+func epdWriter(ctx context.Context, counters []int, input <-chan *shim.Positions, output chan<- *shim.Buckets) error {
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(1 * time.Second):
+		case batch := <-input:
+			for _, p := range batch.Positions {
+				if p.BinIx < len(counters) {
+					counters[p.BinIx]++
+				}
+			}
+
+			select {
+			case output <- &shim.Buckets{Count: snapshot(counters)}:
+			case <-ctx.Done():
+				return nil
+			}
 		}
 	}
+}
+
+func snapshot(counters []int) []int32 {
+	out := make([]int32, len(counters))
+	for i, c := range counters {
+		out[i] = int32(c)
+	}
+	return out
 }
 
 func (sc *ServerConfig) validate() error {
