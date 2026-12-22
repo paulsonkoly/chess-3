@@ -42,6 +42,8 @@ type ClientConfig struct {
 
 	OpeningDepth  int
 	OpeningMargin int
+
+	FilterNoisy bool
 }
 
 var clientConfig ClientConfig
@@ -76,6 +78,8 @@ func Run(config *config.Config, args []string) int {
 
 	cFlags.IntVar(&clientConfig.OpeningDepth, "openingDepth", 8, "number of random generated opening moves")
 	cFlags.IntVar(&clientConfig.OpeningMargin, "openingMargin", -1, "margin for what's considered to be balanced opening, -1 to disable (cp)")
+
+	cFlags.BoolVar(&clientConfig.FilterNoisy, "filterNoisy", true, "omit noisy positions (captures, promotions) from the output")
 
 	cFlags.Parse(args)
 

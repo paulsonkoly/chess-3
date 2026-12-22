@@ -26,6 +26,14 @@ func newOpeningBoard(seed uint64, depth int) *board.Board {
 	return og.Opening()
 }
 
+// mustBoard parses a FEN into a fresh board.
+func mustBoard(t *testing.T, fen string) *board.Board {
+	t.Helper()
+	b, err := board.FromFEN(fen)
+	require.NoError(t, err)
+	return b
+}
+
 // wdlOfWinner is the WDL of a game won by c, from White's perspective.
 func wdlOfWinner(c chess.Color) shim.WDL {
 	if c == chess.White {
@@ -203,6 +211,50 @@ func TestGameWinAdjudication(t *testing.T) {
 		assert.Equal(t, want, p.WDL, "position %d has the wrong WDL", i)
 		assert.Equal(t, want, wdlFromScore(t, p.FEN, p.Score, config.WinMargin),
 			"position %d score does not support the result", i)
+	}
+}
+
+// TestGameFilterNoisy plays the same fixed-seed game with and without noisy
+// position filtering. The filtered game must be a strict ordered subsequence of
+// the unfiltered one, and every recorded position must have a quiet best move:
+// no promotion and no capture in its own position.
+func TestGameFilterNoisy(t *testing.T) {
+	base := client.ClientConfig{
+		SoftNodes: 2_000,
+		HardNodes: 8_000_000,
+	}
+
+	start := newOpeningBoard(7, 8)
+	startFEN := start.FEN()
+
+	full := newGameGen(base).Game(t.Context(), mustBoard(t, startFEN))
+
+	filterConfig := base
+	filterConfig.FilterNoisy = true
+	filtered := newGameGen(filterConfig).Game(t.Context(), mustBoard(t, startFEN))
+
+	assert.Less(t, len(filtered), len(full),
+		"the fixed-seed game must contain noisy positions for this test to be meaningful")
+
+	j := 0
+	for i, p := range filtered {
+		// the games play out identically, the filtered records must appear in
+		// the unfiltered order
+		for j < len(full) && full[j].FEN != p.FEN {
+			j++
+		}
+		require.Less(t, j, len(full), "filtered position %d is missing from the full game", i)
+		require.Equal(t, full[j], p, "filtered position %d differs from the full game", i)
+		j++
+
+		pb, err := board.FromFEN(p.FEN)
+		require.NoError(t, err)
+		if p.BM == 0 {
+			continue // the terminal position has no best move to check
+		}
+		assert.Equal(t, chess.NoPiece, p.BM.Promo(), "position %d records a promotion", i)
+		assert.Equal(t, chess.NoPiece, pb.SquaresToPiece[p.BM.To()],
+			"position %d records a capture", i)
 	}
 }
 

@@ -44,7 +44,12 @@ func (gg *GameGen) Game(ctx context.Context, b *board.Board) []shim.Position {
 			search.WithNodes(gg.config.HardNodes),
 			search.WithOutput(nil))
 
-		gg.positions = append(gg.positions, shim.Position{FEN: b.FEN(), BM: bm, Score: score})
+		filtered := bm != 0 && gg.config.FilterNoisy &&
+			(bm.Promo() != chess.NoPiece || b.SquaresToPiece[bm.To()] != chess.NoPiece)
+
+		if !filtered {
+			gg.positions = append(gg.positions, shim.Position{FEN: b.FEN(), BM: bm, Score: score})
+		}
 
 		if bm == 0 {
 			if b.InCheck(b.STM) {
