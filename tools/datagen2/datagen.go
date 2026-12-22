@@ -21,6 +21,7 @@ func main() {
 	flag.BoolVar(&help, "h", false, "help")
 	flag.IntVar(&logLevel, "log", 0, "log level. Lower numbers enable more logs. see https://pkg.go.dev/log/slog#Level")
 	flag.IntVar(&conf.MetricsPort, "metricsPort", 9111, "port for prometheus metrics endpoint (0 disables)")
+	flag.IntVar(&conf.GrpcPort, "grpcPort", 9001, "port for GRPC")
 	flag.StringVar(&conf.Host, "host", "0.0.0.0", "host to bind open ports to")
 	flag.Parse()
 

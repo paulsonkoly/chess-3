@@ -19,6 +19,7 @@ import (
 )
 
 type ServerConfig struct {
+	config.Config
 	openingSeed int
 }
 
@@ -40,6 +41,8 @@ func Run(config *config.Config, args []string) int {
 	)
 
 	sFlags.Parse(args)
+
+	serverConfig.Config = *config
 
 	if serverConfig.openingSeed == 0 {
 		serverConfig.openingSeed = time.Now().Nanosecond() ^ int(time.Now().UnixMicro())
