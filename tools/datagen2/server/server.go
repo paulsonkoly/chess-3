@@ -1,14 +1,18 @@
 package server
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 
@@ -28,6 +32,7 @@ const (
 type ServerConfig struct {
 	config.Config
 	openingSeed int64
+	epd         string
 
 	shim.GameConfig
 }
@@ -36,6 +41,7 @@ var serverConfig ServerConfig
 
 func Run(config *config.Config, args []string) int {
 	sFlags := flag.NewFlagSet("server", flag.ExitOnError)
+	sFlags.StringVar(&serverConfig.epd, "epd", "", "epd file name for the final positions database")
 	sFlags.Int64Var(
 		&serverConfig.openingSeed,
 		"openingSeed",
@@ -72,6 +78,11 @@ func Run(config *config.Config, args []string) int {
 	sFlags.BoolVar(&serverConfig.SampleImbalance, "sampleImbalance", false, "sample positions for material imbalance")
 
 	sFlags.Parse(args)
+
+	if serverConfig.epd == "" {
+		panic(fmt.Errorf("no epd file given"))
+	}
+
 	if serverConfig.openingSeed == 0 {
 		serverConfig.openingSeed = int64(time.Now().Nanosecond()) ^ time.Now().UnixMicro()
 		slog.Info("opening seed", slog.Int64("seed", serverConfig.openingSeed))
@@ -108,12 +119,19 @@ func Run(config *config.Config, args []string) int {
 	positionsIn := make(chan *shim.Positions, positionsQueueDepth)
 	bucketsOut := make(chan *shim.Buckets, bucketsQueueDepth)
 
+	out, err := os.Create(serverConfig.epd)
+	if err != nil {
+		slog.Error("failed to create epd file", "file", serverConfig.epd, "error", err)
+		return app.ExitFailure
+	}
+	defer out.Close()
+
 	eg := errgroup.Group{}
 	shutdown := make(chan struct{})
 
 	eg.Go(func() error {
 		defer close(shutdown)
-		err := epdWriter(ctx, counters, positionsIn, bucketsOut)
+		err := epdWriter(ctx, out, counters, positionsIn, bucketsOut)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			return fmt.Errorf("epd writer: %w", err)
 		}
@@ -199,15 +217,26 @@ func Run(config *config.Config, args []string) int {
 	return 0
 }
 
-func epdWriter(ctx context.Context, counters []int, input <-chan *shim.Positions, output chan<- *shim.Buckets) error {
+func epdWriter(ctx context.Context, out io.Writer, counters []int, input <-chan *shim.Positions, output chan<- *shim.Buckets) error {
+	outB := bufio.NewWriter(out)
+	defer outB.Flush()
+
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case batch := <-input:
 			for _, p := range batch.Positions {
-				if p.BinIx < len(counters) {
+				if p.BinIx >= len(counters) {
+					continue
+				}
+
+				if slices.Min(counters) == slices.Max(counters) || counters[p.BinIx] < slices.Max(counters) {
 					counters[p.BinIx]++
+
+					if _, err := fmt.Fprintf(outB, "%s; %.1f\n", p.FEN, wdlToEPD(p.WDL)); err != nil {
+						return err
+					}
 				}
 			}
 
@@ -226,6 +255,18 @@ func snapshot(counters []int) []int32 {
 		out[i] = int32(c)
 	}
 	return out
+}
+
+func wdlToEPD(wdl shim.WDL) float64 {
+	switch wdl {
+	case shim.Draw:
+		return 0.5
+	case shim.WhiteWins:
+		return 1.0
+	case shim.BlackWins:
+		return 0.0
+	}
+	panic(fmt.Sprintf("unexpected wdl %d", wdl))
 }
 
 func (sc *ServerConfig) validate() error {

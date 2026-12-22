@@ -159,31 +159,33 @@ func generators(ctx context.Context, client *shim.Client, ds sampling.Combined, 
 		og := NewOpeningGen(&clientConfig, s, rnd)
 		gg := NewGameGen(s, &clientConfig, tb, ds)
 
-		for {
-			opening := og.Opening(ctx)
-			if opening == nil {
-				return nil
-			}
+		wg.Go(func() {
+			for {
+				opening := og.Opening(ctx)
+				if opening == nil {
+					return
+				}
 
-			positions := gg.Game(ctx, opening)
-			if positions == nil {
-				return nil
-			}
+				positions := gg.Game(ctx, opening)
+				if positions == nil {
+					return
+				}
 
-			gamesTotal.Inc()
+				gamesTotal.Inc()
 
-			if clientConfig.SamplePerGame > 0 {
-				positions = selectPositions(positions, buckets.Snapshot(), clientConfig.SamplePerGame, rnd)
-			}
+				if clientConfig.SamplePerGame > 0 {
+					positions = selectPositions(positions, buckets.Snapshot(), clientConfig.SamplePerGame, rnd)
+				}
 
-			for _, position := range positions {
-				select {
-				case output <- position:
-				case <-ctx.Done():
-					return nil
+				for _, position := range positions {
+					select {
+					case output <- position:
+					case <-ctx.Done():
+						return
+					}
 				}
 			}
-		}
+		})
 	}
 
 	wg.Wait()

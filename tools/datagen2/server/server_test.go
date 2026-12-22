@@ -2,10 +2,13 @@ package server
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func validGameConfig() shim.GameConfig {
@@ -30,26 +33,69 @@ func validGameConfig() shim.GameConfig {
 	}
 }
 
-// TestEpdWriter feeds batches into the channel pair and pins the counting
-// behaviour: per bin increments accumulate across batches and out of range bin
-// indices from a misconfigured client are skipped instead of crashing.
+// TestEpdWriter pins the acceptance policy. A position is written iff its bin
+// is strictly below the current maximum, or every bin is tied, which bounds the
+// final imbalance per bucket at 1. Bins from a misconfigured client that exceed
+// the counter range are skipped, and the counters only ever reflect written
+// positions, so the snapshot fed back to the clients always describes the
+// database and not the raw arrivals. Written positions land in the epd file in
+// acceptance order as "FEN; wdl" with wdl in {0.0, 0.5, 1.0}.
 func TestEpdWriter(t *testing.T) {
+	epdPath := filepath.Join(t.TempDir(), "data.epd")
+	out, err := os.Create(epdPath)
+	require.NoError(t, err)
+
 	counters := make([]int, 3)
 	input := make(chan *shim.Positions)
 	output := make(chan *shim.Buckets)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- epdWriter(ctx, counters, input, output) }()
+	go func() { done <- epdWriter(ctx, out, counters, input, output) }()
 
-	input <- &shim.Positions{Positions: []shim.Position{{BinIx: 1}, {BinIx: 1}, {BinIx: 5}}}
-	assert.Equal(t, []int32{0, 2, 0}, (<-output).Count)
+	w := func(fen string, wdl shim.WDL, bin int) shim.Position {
+		return shim.Position{FEN: fen, WDL: wdl, BinIx: bin}
+	}
+	batch := func(ps ...shim.Position) {
+		input <- &shim.Positions{Positions: ps}
+		got := (<-output).Count
+		assert.Equal(t, snapshot(counters), got, "after batch %s", ps)
+	}
 
-	input <- &shim.Positions{Positions: []shim.Position{{BinIx: 0}}}
-	assert.Equal(t, []int32{1, 2, 0}, (<-output).Count)
+	// all tied: everything is accepted
+	batch(w("a", shim.Draw, 0))                                             // [1 0 0]
+	batch(w("b", shim.WhiteWins, 1), w("c", shim.BlackWins, 2))             // [1 1 1]
+	batch(w("d", shim.Draw, 1), w("e", shim.Draw, 1), w("x", shim.Draw, 5)) // [1 2 1], out of range bin 5 skipped
+	batch(w("f", shim.Draw, 1))                                             // [1 2 1]: bin 1 is the unique max, rejected
+	batch(w("g", shim.Draw, 0), w("h", shim.Draw, 2))                       // [2 2 2]: strictly below the max catches up
+	batch(w("i", shim.WhiteWins, 0))                                        // [3 2 2]: all tied, any bin may take the lead
+	batch(w("j", shim.WhiteWins, 0))                                        // [3 2 2]: bin 0 is the unique max again, rejected
+	batch(
+		w("k", shim.WhiteWins, 1), w("l", shim.BlackWins, 2),
+		w("m", shim.WhiteWins, 1), w("n", shim.BlackWins, 2),
+		w("o", shim.Draw, 0),
+	) // [4 4 4]: mid batch tie break, all tied again
 
 	cancel()
-	assert.NoError(t, <-done, "epdWriter must exit cleanly on cancellation")
+	require.NoError(t, <-done, "epdWriter must exit cleanly on cancellation")
+
+	data, err := os.ReadFile(epdPath)
+	require.NoError(t, err)
+
+	expected := `a; 0.5
+b; 1.0
+c; 0.0
+d; 0.5
+g; 0.5
+h; 0.5
+i; 1.0
+k; 1.0
+l; 0.0
+m; 1.0
+n; 0.0
+o; 0.5
+`
+	assert.Equal(t, expected, string(data), "only accepted positions are written, in acceptance order")
 }
 
 func TestValidate(t *testing.T) {

@@ -63,7 +63,7 @@ func (gg *GameGen) filtered(b *board.Board, bm move.Move, score chess.Score) (pr
 }
 
 func (gg *GameGen) Game(ctx context.Context, b *board.Board) []shim.Position {
-	gg.positions = gg.positions[0:]
+	gg.positions = gg.positions[:0]
 	gg.reversals = gg.reversals[:0]
 	gg.recordedAt = gg.recordedAt[:0]
 	drawCounter := 0
