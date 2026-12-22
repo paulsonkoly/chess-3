@@ -20,6 +20,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	Datagen_RequestOpeningKey_FullMethodName = "/datagen.Datagen/RequestOpeningKey"
+	Datagen_GetConfig_FullMethodName         = "/datagen.Datagen/GetConfig"
 	Datagen_SendPositions_FullMethodName     = "/datagen.Datagen/SendPositions"
 )
 
@@ -28,6 +29,7 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type DatagenClient interface {
 	RequestOpeningKey(ctx context.Context, in *OpeningKeyRequest, opts ...grpc.CallOption) (*OpeningKey, error)
+	GetConfig(ctx context.Context, in *ConfigRequest, opts ...grpc.CallOption) (*Config, error)
 	SendPositions(ctx context.Context, in *Positions, opts ...grpc.CallOption) (*Buckets, error)
 }
 
@@ -49,6 +51,16 @@ func (c *datagenClient) RequestOpeningKey(ctx context.Context, in *OpeningKeyReq
 	return out, nil
 }
 
+func (c *datagenClient) GetConfig(ctx context.Context, in *ConfigRequest, opts ...grpc.CallOption) (*Config, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Config)
+	err := c.cc.Invoke(ctx, Datagen_GetConfig_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *datagenClient) SendPositions(ctx context.Context, in *Positions, opts ...grpc.CallOption) (*Buckets, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Buckets)
@@ -64,6 +76,7 @@ func (c *datagenClient) SendPositions(ctx context.Context, in *Positions, opts .
 // for forward compatibility.
 type DatagenServer interface {
 	RequestOpeningKey(context.Context, *OpeningKeyRequest) (*OpeningKey, error)
+	GetConfig(context.Context, *ConfigRequest) (*Config, error)
 	SendPositions(context.Context, *Positions) (*Buckets, error)
 	mustEmbedUnimplementedDatagenServer()
 }
@@ -77,6 +90,9 @@ type UnimplementedDatagenServer struct{}
 
 func (UnimplementedDatagenServer) RequestOpeningKey(context.Context, *OpeningKeyRequest) (*OpeningKey, error) {
 	return nil, status.Error(codes.Unimplemented, "method RequestOpeningKey not implemented")
+}
+func (UnimplementedDatagenServer) GetConfig(context.Context, *ConfigRequest) (*Config, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetConfig not implemented")
 }
 func (UnimplementedDatagenServer) SendPositions(context.Context, *Positions) (*Buckets, error) {
 	return nil, status.Error(codes.Unimplemented, "method SendPositions not implemented")
@@ -120,6 +136,24 @@ func _Datagen_RequestOpeningKey_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Datagen_GetConfig_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConfigRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DatagenServer).GetConfig(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Datagen_GetConfig_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DatagenServer).GetConfig(ctx, req.(*ConfigRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Datagen_SendPositions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(Positions)
 	if err := dec(in); err != nil {
@@ -148,6 +182,10 @@ var Datagen_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RequestOpeningKey",
 			Handler:    _Datagen_RequestOpeningKey_Handler,
+		},
+		{
+			MethodName: "GetConfig",
+			Handler:    _Datagen_GetConfig_Handler,
 		},
 		{
 			MethodName: "SendPositions",

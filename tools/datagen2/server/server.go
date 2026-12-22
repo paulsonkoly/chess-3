@@ -14,6 +14,7 @@ import (
 
 	"github.com/paulsonkoly/chess-3/tools/datagen2/app"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/config"
+	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"golang.org/x/sync/errgroup"
 )
@@ -21,6 +22,8 @@ import (
 type ServerConfig struct {
 	config.Config
 	openingSeed int64
+
+	shim.GameConfig
 }
 
 var serverConfig ServerConfig
@@ -29,19 +32,52 @@ func Run(config *config.Config, args []string) int {
 	sFlags := flag.NewFlagSet("server", flag.ExitOnError)
 	sFlags.Int64Var(
 		&serverConfig.openingSeed,
-		"opening seed",
+		"openingSeed",
 		0,
 		"random seed used for generating openings. Default 0 is a current time based seed.",
 	)
 
-	sFlags.Parse(args)
+	sFlags.IntVar(&serverConfig.SoftNodes, "softNodes", 15_000, "soft node count for search")
+	sFlags.IntVar(&serverConfig.HardNodes, "hardNodes", 8_000_000, "hard node count for search")
 
-	serverConfig.Config = *config
+	sFlags.BoolVar(&serverConfig.Draw, "draw", true, "enable draw adjudication")
+	sFlags.IntVar(&serverConfig.DrawAfter, "drawAfter", 40, "enables draw adjudication after this many moves")
+	sFlags.IntVar(&serverConfig.DrawMargin, "drawMargin", 20, "position considered draw with this margin in adjudication (cp)")
+	sFlags.IntVar(&serverConfig.DrawCount, "drawCount", 4, "number of positions drawn back to back for adjudication")
+
+	sFlags.BoolVar(&serverConfig.Win, "win", true, "enable win adjudication")
+	sFlags.IntVar(&serverConfig.WinAfter, "winAfter", 40, "enables win adjudication after this many moves")
+	sFlags.IntVar(&serverConfig.WinMargin, "winMargin", 600, "positions considered win with this margin in adjudication (cp)")
+	sFlags.IntVar(&serverConfig.WinCount, "winCount", 4, "number of positions won back to back for adjudication")
+
+	sFlags.IntVar(&serverConfig.OpeningDepth, "openingDepth", 8, "number of random generated opening moves")
+	sFlags.IntVar(&serverConfig.OpeningMargin, "openingMargin", -1, "margin for what's considered to be balanced opening, -1 to disable (cp)")
+
+	sFlags.BoolVar(&serverConfig.FilterNoisy, "filterNoisy", true, "omit noisy positions (captures, promotions) from the output")
+	sFlags.BoolVar(&serverConfig.FilterMate, "filterMate", true, "omit positions with a mate score from the output")
+	sFlags.BoolVar(&serverConfig.FilterInCheck, "filterInCheck", true, "omit positions where the side to move is in check from the output")
+
+	sFlags.IntVar(&serverConfig.SamplePerGame, "samplePerGame", 15, "sample this many positions per game, 0 disables")
+
+	sFlags.BoolVar(&serverConfig.TBCorrect, "tbCorrect", false, "correct WDL labels with the syzygy tablebase, clients must be given tbPath")
+
+	sFlags.BoolVar(&serverConfig.SamplePhase, "samplePhase", true, "sample positions for game phase")
+	sFlags.BoolVar(&serverConfig.SampleOutcome, "sampleOutcome", true, "sample positions for outcome")
+	sFlags.BoolVar(&serverConfig.SampleImbalance, "sampleImbalance", false, "sample positions for material imbalance")
+
+	sFlags.Parse(args)
 
 	if serverConfig.openingSeed == 0 {
 		serverConfig.openingSeed = int64(time.Now().Nanosecond()) ^ time.Now().UnixMicro()
 		slog.Info("opening seed", slog.Int64("seed", serverConfig.openingSeed))
 	}
+
+	if err := serverConfig.validate(); err != nil {
+		slog.Error("invalid server configuration", "error", err)
+		return app.ExitFailure
+	}
+
+	serverConfig.Config = *config
 
 	ctx := context.Background()
 	ctx, cancel := context.WithCancel(ctx)
@@ -60,38 +96,6 @@ func Run(config *config.Config, args []string) int {
 		}
 		return nil
 	})
-
-	// srv := shim.NewServer(epdFileName, jobQueue, resultQueue, shutdown)
-	// eg.Go(func() error {
-	// 	defer cancel()
-	// 	defer tunerReady.Set(0)
-	// 	if err := srv.Serve(lis); err != nil {
-	// 		return fmt.Errorf("grpc serve: %w", err)
-	// 	}
-	// 	return nil
-	// })
-	//
-
-	// eg.Go(func() error {
-	// 	<-shutdown
-	// 	finished := make(chan struct{})
-	// 	go func() {
-	// 		srv.GracefulStop()
-	// 		close(finished)
-	// 	}()
-	//
-	// 	select {
-	// 	case <-time.After(5 * time.Second):
-	// 		srv.Stop()
-	// 	case <-finished:
-	// 	}
-	// 	return nil
-	// })
-	//
-	if err := eg.Wait(); err != nil {
-		slog.Error("server failed", "error", err)
-		return app.ExitFailure
-	}
 
 	if config.MetricsPort != 0 {
 		metricsLis, err := net.Listen("tcp", fmt.Sprintf("%s:%d", config.Host, config.MetricsPort))
@@ -127,11 +131,97 @@ func Run(config *config.Config, args []string) int {
 		})
 	}
 
+	grpcLis, err := net.Listen("tcp", fmt.Sprintf("%s:%d", config.Host, config.GrpcPort))
+	if err != nil {
+		slog.Error("failed to bind grpc port", "host", config.Host, "port", config.GrpcPort, "error", err)
+		return app.ExitFailure
+	}
+
+	srv := shim.NewServer(shim.ServerConfig{
+		GameConfig:  serverConfig.GameConfig,
+		OpeningSeed: serverConfig.openingSeed,
+	})
+
+	eg.Go(func() error {
+		defer cancel()
+		if err := srv.Serve(grpcLis); err != nil {
+			return fmt.Errorf("grpc serve: %w", err)
+		}
+		return nil
+	})
+
+	eg.Go(func() error {
+		<-shutdown
+		finished := make(chan struct{})
+		go func() {
+			srv.GracefulStop()
+			close(finished)
+		}()
+
+		select {
+		case <-time.After(5 * time.Second):
+			srv.Stop()
+		case <-finished:
+		}
+		return nil
+	})
+
+	if err := eg.Wait(); err != nil {
+		slog.Error("server failed", "error", err)
+		return app.ExitFailure
+	}
+
 	return 0
 }
 
 func epdWriter(ctx context.Context) error {
 	for {
-		time.Sleep(1 * time.Second)
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(1 * time.Second):
+		}
 	}
+}
+
+func (sc *ServerConfig) validate() error {
+	if sc.SoftNodes <= 0 {
+		return fmt.Errorf("softNodes must be positive, got %d", sc.SoftNodes)
+	}
+
+	if sc.HardNodes < sc.SoftNodes {
+		return fmt.Errorf("hardNodes %d must be at least softNodes %d", sc.HardNodes, sc.SoftNodes)
+	}
+
+	if sc.Draw {
+		switch {
+		case sc.DrawAfter < 0:
+			return fmt.Errorf("drawAfter %d must not be negative", sc.DrawAfter)
+		case sc.DrawCount < 1:
+			return fmt.Errorf("drawCount %d must be at least 1", sc.DrawCount)
+		case sc.DrawMargin < 0:
+			return fmt.Errorf("drawMargin %d must not be negative", sc.DrawMargin)
+		}
+	}
+
+	if sc.Win {
+		switch {
+		case sc.WinAfter < 0:
+			return fmt.Errorf("winAfter %d must not be negative", sc.WinAfter)
+		case sc.WinCount < 1:
+			return fmt.Errorf("winCount %d must be at least 1", sc.WinCount)
+		case sc.WinMargin < 0:
+			return fmt.Errorf("winMargin %d must not be negative", sc.WinMargin)
+		}
+	}
+
+	if sc.OpeningMargin < -1 {
+		return fmt.Errorf("openingMargin %d is invalid, only -1 disables it", sc.OpeningMargin)
+	}
+
+	if sc.SamplePerGame < 0 {
+		return fmt.Errorf("samplePerGame %d must not be negative", sc.SamplePerGame)
+	}
+
+	return nil
 }

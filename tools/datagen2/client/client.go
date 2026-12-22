@@ -34,36 +34,10 @@ const (
 )
 
 type ClientConfig struct {
-	config.Config
 	Threads int
+	TBPath  string
 
-	SoftNodes int
-	HardNodes int
-
-	Draw       bool // TODO: 0 disables?
-	DrawAfter  int
-	DrawMargin int
-	DrawCount  int
-
-	Win       bool // TODO: 0 disables?
-	WinAfter  int
-	WinMargin int
-	WinCount  int
-
-	OpeningDepth  int
-	OpeningMargin int
-
-	FilterNoisy   bool
-	FilterMate    bool
-	FilterInCheck bool
-
-	SamplePerGame int
-
-	TBPath string
-
-	samplePhase     bool
-	sampleOutcome   bool
-	sampleImbalance bool
+	shim.GameConfig
 }
 
 var clientConfig ClientConfig
@@ -76,52 +50,46 @@ func Run(config *config.Config, args []string) int {
 		runtime.NumCPU(),
 		"Number of working threads. 0 is num cpus.")
 
-	cFlags.IntVar(&clientConfig.SoftNodes, "softNodes", 15_000, "soft node count for search")
-	cFlags.IntVar(&clientConfig.HardNodes, "hardNodes", 8_000_000, "hard node count for search")
-
-	cFlags.BoolVar(&clientConfig.Draw, "draw", true, "enable draw adjudication")
-	cFlags.IntVar(&clientConfig.DrawAfter, "drawAfter", 40, "enables draw adjudication after this many moves")
-	cFlags.IntVar(&clientConfig.DrawMargin, "drawMargin", 20, "position considered draw with this margin in adjudication (cp)")
-	cFlags.IntVar(&clientConfig.DrawCount, "drawCount", 4, "number of positions drawn back to back for adjudication")
-
-	cFlags.BoolVar(&clientConfig.Win, "win", true, "enable win adjudication")
-	cFlags.IntVar(&clientConfig.WinAfter, "winAfter", 40, "enables win adjudication after this many moves")
-	cFlags.IntVar(&clientConfig.WinMargin, "winMargin", 600, "positions considered win with this margin in adjudication (cp)")
-	cFlags.IntVar(&clientConfig.WinCount, "winCount", 4, "number of positions won back to back for adjudication")
-
-	cFlags.IntVar(&clientConfig.OpeningDepth, "openingDepth", 8, "number of random generated opening moves")
-	cFlags.IntVar(&clientConfig.OpeningMargin, "openingMargin", -1, "margin for what's considered to be balanced opening, -1 to disable (cp)")
-
-	cFlags.BoolVar(&clientConfig.FilterNoisy, "filterNoisy", true, "omit noisy positions (captures, promotions) from the output")
-	cFlags.BoolVar(&clientConfig.FilterMate, "filterMate", true, "omit positions with a mate score from the output")
-	cFlags.BoolVar(&clientConfig.FilterInCheck, "filterInCheck", true, "omit positions where the side to move is in check from the output")
-
 	cFlags.StringVar(&clientConfig.TBPath, "tbPath", "", "path to the syzygy tablebase directory for WDL correction, empty to disable")
 
-	cFlags.IntVar(&clientConfig.SamplePerGame, "samplePerGame", 15, "sample this many positions per game, 0 disables")
-
-	flag.BoolVar(&clientConfig.samplePhase, "samplePhase", true, "sample positions for game phase")
-	flag.BoolVar(&clientConfig.sampleOutcome, "sampleOutcome", true, "sample positions for outcome")
-	flag.BoolVar(&clientConfig.sampleImbalance, "sampleImbalance", false, "sample positions for material imbalance")
-
 	cFlags.Parse(args)
-
-	// TODO : validate cmd line arguments.
-
-	clientConfig.Config = *config
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	client, err := shim.NewClient(config.Host, config.GrpcPort)
+	if err != nil {
+		panic(err)
+	}
+	defer func() {
+		if err := client.Close(); err != nil {
+			panic(err)
+		}
+	}()
+
+	gameConfig, err := client.GetConfig(ctx)
+	if err != nil {
+		panic(err)
+	}
+	clientConfig.GameConfig = gameConfig
+
+	if clientConfig.TBCorrect && clientConfig.TBPath == "" {
+		panic(fmt.Errorf("server wants tablebase correction but the client was not given a tbPath"))
+	}
+
+	if clientConfig.TBPath != "" && !clientConfig.TBCorrect {
+		slog.Warn("tbPath given but the server did not ask for tablebase correction, ignoring it")
+	}
+
 	ds := make([]sampling.Discretiser, 0)
 
-	if clientConfig.sampleImbalance {
+	if clientConfig.SampleImbalance {
 		ds = append(ds, sampling.Imbalance{})
 	}
-	if clientConfig.samplePhase {
+	if clientConfig.SamplePhase {
 		ds = append(ds, sampling.Phase{})
 	}
-	if clientConfig.sampleOutcome {
+	if clientConfig.SampleOutcome {
 		ds = append(ds, sampling.Outcome{})
 	}
 
@@ -150,16 +118,6 @@ func Run(config *config.Config, args []string) int {
 
 	positions := make(chan shim.Position, PositionQueueDepth)
 
-	client, err := shim.NewClient(config.Host, config.GrpcPort)
-	if err != nil {
-		panic(err)
-	}
-	defer func() {
-		if err := client.Close(); err != nil {
-			panic(err)
-		}
-	}()
-
 	wg.Go(func() {
 		if err := generators(ctx, client, combined, positions); err != nil {
 			panic(err)
@@ -184,7 +142,7 @@ func generators(ctx context.Context, client *shim.Client, ds sampling.Combined, 
 	}
 
 	var tb *Tablebase
-	if clientConfig.TBPath != "" {
+	if clientConfig.TBCorrect {
 		tb, err = NewTablebase(clientConfig.TBPath)
 		if err != nil {
 			return err

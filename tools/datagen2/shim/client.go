@@ -37,6 +37,15 @@ func (c *Client) RequestOpeningKey(ctx context.Context) (int64, error) {
 	return gKey.GetSeed(), nil
 }
 
+func (c *Client) GetConfig(ctx context.Context) (GameConfig, error) {
+	resp, err := c.grpc.GetConfig(ctx, &pb.ConfigRequest{})
+	if err != nil {
+		return GameConfig{}, err
+	}
+
+	return GameConfigFromProto(resp), nil
+}
+
 func (c *Client) SendPositions(ctx context.Context, positions Positions) (Buckets, error) {
 	pbPositions := &pb.Positions{Positions: make([]*pb.Position, 0, len(positions.Positions))}
 	for _, p := range positions.Positions {
