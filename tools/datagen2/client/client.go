@@ -48,6 +48,8 @@ type ClientConfig struct {
 	FilterMate    bool
 	FilterInCheck bool
 
+	SamplePerGame int
+
 	TBPath string
 
 	samplePhase     bool
@@ -56,13 +58,6 @@ type ClientConfig struct {
 }
 
 var clientConfig ClientConfig
-
-type Buckets struct {
-	// stuff
-	sync.RWMutex
-}
-
-var buckets Buckets
 
 func Run(config *config.Config, args []string) int {
 	cFlags := flag.NewFlagSet("client", flag.ExitOnError)
@@ -94,6 +89,8 @@ func Run(config *config.Config, args []string) int {
 
 	cFlags.StringVar(&clientConfig.TBPath, "tbPath", "", "path to the syzygy tablebase directory for WDL correction, empty to disable")
 
+	cFlags.IntVar(&clientConfig.SamplePerGame, "samplePerGame", 15, "sample this many positions per game, 0 disables")
+
 	flag.BoolVar(&clientConfig.samplePhase, "samplePhase", true, "sample positions for game phase")
 	flag.BoolVar(&clientConfig.sampleOutcome, "sampleOutcome", true, "sample positions for outcome")
 	flag.BoolVar(&clientConfig.sampleImbalance, "sampleImbalance", false, "sample positions for material imbalance")
@@ -103,6 +100,21 @@ func Run(config *config.Config, args []string) int {
 	// TODO : validate cmd line arguments.
 
 	clientConfig.Config = *config
+
+	ds := make([]sampling.Discretiser, 0)
+
+	if clientConfig.sampleImbalance {
+		ds = append(ds, sampling.Imbalance{})
+	}
+	if clientConfig.samplePhase {
+		ds = append(ds, sampling.Phase{})
+	}
+	if clientConfig.sampleOutcome {
+		ds = append(ds, sampling.Outcome{})
+	}
+
+	combined := sampling.NewCombined(ds...)
+	buckets = Buckets{counters: make([]int, combined.Dim())}
 
 	wg := sync.WaitGroup{}
 
@@ -120,7 +132,7 @@ func Run(config *config.Config, args []string) int {
 	}()
 
 	wg.Go(func() {
-		if err := generators(ctx, client, positions); err != nil {
+		if err := generators(ctx, client, combined, positions); err != nil {
 			panic(err)
 		}
 	})
@@ -136,7 +148,7 @@ func Run(config *config.Config, args []string) int {
 	return 0
 }
 
-func generators(ctx context.Context, client *shim.Client, output chan<- shim.Position) error {
+func generators(ctx context.Context, client *shim.Client, ds sampling.Combined, output chan<- shim.Position) error {
 	key, err := client.RequestOpeningKey(ctx)
 	if err != nil {
 		return err
@@ -151,18 +163,6 @@ func generators(ctx context.Context, client *shim.Client, output chan<- shim.Pos
 		defer tb.Close()
 	}
 
-	ds := make([]sampling.Discretiser, 0)
-
-	if clientConfig.sampleImbalance {
-		ds = append(ds, sampling.Imbalance{})
-	}
-	if clientConfig.samplePhase {
-		ds = append(ds, sampling.Phase{})
-	}
-	if clientConfig.sampleOutcome {
-		ds = append(ds, sampling.Outcome{})
-	}
-
 	wg := sync.WaitGroup{}
 
 	for range clientConfig.Threads {
@@ -170,14 +170,15 @@ func generators(ctx context.Context, client *shim.Client, output chan<- shim.Pos
 		rnd := rand.New(rand.NewPCG(uint64(key), uint64(time.Now().Nanosecond())))
 		s := search.New(1 * transp.MegaBytes)
 		og := NewOpeningGen(&clientConfig, s, rnd)
-		gg := NewGameGen(s, &clientConfig, tb, sampling.NewCombined(ds...))
+		gg := NewGameGen(s, &clientConfig, tb, ds)
 
 		for {
 			opening := og.Opening() // TODO pass context, and be cancel aware
 			positions := gg.Game(ctx, opening)
 
-			// buckets.RLock()
-			// buckets.RUnlock()
+			if clientConfig.SamplePerGame > 0 {
+				positions = selectPositions(positions, buckets.Snapshot(), clientConfig.SamplePerGame, rnd)
+			}
 
 			for _, position := range positions {
 				output <- position
@@ -210,13 +211,13 @@ func batchCollector(ctx context.Context, client *shim.Client, input <-chan shim.
 		}
 	End:
 
-		_, err := client.SendPositions(ctx, positions)
+		snap, err := client.SendPositions(ctx, positions)
 		if err != nil {
 			return err
 		}
 
-		buckets.Lock()
-		// TODO update bucket stats
-		buckets.Unlock()
+		if err := buckets.Update(snap); err != nil {
+			return err
+		}
 	}
 }

@@ -1,3 +1,5 @@
 package shim
 
-type Buckets struct {}
+type Buckets struct {
+	Count []int32
+}

@@ -38,11 +38,21 @@ func (c *Client) RequestOpeningKey(ctx context.Context) (int64, error) {
 }
 
 func (c *Client) SendPositions(ctx context.Context, positions Positions) (Buckets, error) {
-	_, err := c.grpc.SendPositions(ctx, &pb.Positions{})
+	pbPositions := &pb.Positions{Positions: make([]*pb.Position, 0, len(positions.Positions))}
+	for _, p := range positions.Positions {
+		pbPositions.Positions = append(pbPositions.Positions, &pb.Position{
+			Fen:      p.FEN,
+			Wdl:      int32(p.WDL),
+			BestMove: int32(p.BM),
+			Score:    int32(p.Score),
+			Bucket:   int32(p.BinIx),
+		})
+	}
+
+	resp, err := c.grpc.SendPositions(ctx, pbPositions)
 	if err != nil {
 		return Buckets{}, err
 	}
 
-	return Buckets{}, nil
+	return Buckets{Count: resp.GetCount()}, nil
 }
-
