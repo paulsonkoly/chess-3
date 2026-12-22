@@ -14,13 +14,15 @@ type OpeningGen struct {
 	rnd    *rand.Rand
 	ms     *move.Store
 	search *search.Search
+	config * ClientConfig
 }
 
-func NewOpeningGen(search *search.Search, rnd *rand.Rand) *OpeningGen {
+func NewOpeningGen(config *ClientConfig, search *search.Search, rnd *rand.Rand) *OpeningGen {
 	return &OpeningGen{
 		rnd:    rnd,
 		ms:     move.NewStore(),
 		search: search,
+		config: config,
 	}
 }
 
@@ -32,7 +34,7 @@ Retry:
 		og.ms.Clear()
 		b = board.StartPos()
 
-		for range clientConfig.openingDepth {
+		for range og.config.OpeningDepth {
 			og.ms.Push()
 			movegen.Noisy(og.ms, b)
 			movegen.Quiet(og.ms, b)
@@ -50,14 +52,14 @@ Retry:
 			}
 		}
 
-		if clientConfig.openingMargin != -1 {
+		if og.config.OpeningMargin != -1 {
 
 			score, _, _ := og.search.Go(b,
-				search.WithSoftNodes(clientConfig.softNodes),
-				search.WithNodes(clientConfig.hardNodes),
+				search.WithSoftNodes(og.config.SoftNodes),
+				search.WithNodes(og.config.HardNodes),
 				search.WithOutput(nil))
 
-			openingMargin := chess.Score(clientConfig.openingMargin)
+			openingMargin := chess.Score(og.config.OpeningMargin)
 			if -openingMargin <= score && score <= openingMargin {
 				return b
 			}

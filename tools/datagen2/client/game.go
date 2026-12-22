@@ -24,7 +24,7 @@ func NewGameGen(key int64) * GameGen {
 func (gg * GameGen)Games(ctx context.Context, output chan <- shim.Position) {
 	positions := make([]shim.Position, 0)
 	s := search.New(1 * transp.MegaBytes)
-	og := NewOpeningGen(s, gg.rnd)
+	og := NewOpeningGen(&clientConfig, s, gg.rnd)
 
 	for {
 
@@ -37,8 +37,8 @@ func (gg * GameGen)Games(ctx context.Context, output chan <- shim.Position) {
 
 		for moveCounter := 0; ; moveCounter++ {
 			score, bm, _ := s.Go(b,
-				search.WithSoftNodes(clientConfig.softNodes),
-				search.WithNodes(clientConfig.hardNodes),
+				search.WithSoftNodes(clientConfig.SoftNodes),
+				search.WithNodes(clientConfig.HardNodes),
 				search.WithOutput(nil))
 
 			positions = append(positions, shim.Position{FEN: b.FEN(), BM: bm, Score: score})
@@ -47,19 +47,19 @@ func (gg * GameGen)Games(ctx context.Context, output chan <- shim.Position) {
 				break
 			}
 
-			drawMargin := chess.Score(clientConfig.drawMargin)
-			if clientConfig.draw && moveCounter >= clientConfig.drawAfter && -drawMargin <= score && score <= drawMargin {
+			drawMargin := chess.Score(clientConfig.DrawMargin)
+			if clientConfig.Draw && moveCounter >= clientConfig.DrawAfter && -drawMargin <= score && score <= drawMargin {
 				drawCounter++
 			} else {
 				drawCounter = 0
 			}
 
-			if drawCounter >= clientConfig.drawCount {
+			if drawCounter >= clientConfig.DrawCount {
 				break
 			}
 
-			if clientConfig.win && moveCounter >= clientConfig.winAfter {
-				winMargin := chess.Score(clientConfig.winMargin)
+			if clientConfig.Win && moveCounter >= clientConfig.WinAfter {
+				winMargin := chess.Score(clientConfig.WinMargin)
 				if winCounter == 0 {
 					// determine the side winning on the first detection
 					switch {
@@ -80,7 +80,7 @@ func (gg * GameGen)Games(ctx context.Context, output chan <- shim.Position) {
 				}
 			}
 
-			if winCounter >= clientConfig.winCount {
+			if winCounter >= clientConfig.WinCount {
 				break
 			}
 

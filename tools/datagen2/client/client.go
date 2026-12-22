@@ -22,23 +22,23 @@ const (
 
 type ClientConfig struct {
 	config.Config
-	threads    int
+	Threads    int
 
-	softNodes  int
-	hardNodes  int
+	SoftNodes  int
+	HardNodes  int
 
-	draw       bool // TODO: 0 disables?
-	drawAfter  int
-	drawMargin int
-	drawCount  int
+	Draw       bool // TODO: 0 disables?
+	DrawAfter  int
+	DrawMargin int
+	DrawCount  int
 
-	win        bool // TODO: 0 disables?
-	winAfter   int
-	winMargin  int
-	winCount   int
+	Win        bool // TODO: 0 disables?
+	WinAfter   int
+	WinMargin  int
+	WinCount   int
 
-	openingDepth int
-	openingMargin int
+	OpeningDepth int
+	OpeningMargin int
 }
 
 var clientConfig ClientConfig
@@ -53,26 +53,26 @@ var buckets Buckets
 func Run(config *config.Config, args []string) int {
 	cFlags := flag.NewFlagSet("client", flag.ExitOnError)
 	cFlags.IntVar(
-		&clientConfig.threads,
+		&clientConfig.Threads,
 		"threads",
 		runtime.NumCPU(),
 		"Number of working threads. 0 is num cpus.")
 
-	cFlags.IntVar(&clientConfig.softNodes, "softNodes", 15_000, "soft node count for search")
-	cFlags.IntVar(&clientConfig.hardNodes, "hardNodes", 8_000_000, "hard node count for search")
+	cFlags.IntVar(&clientConfig.SoftNodes, "softNodes", 15_000, "soft node count for search")
+	cFlags.IntVar(&clientConfig.HardNodes, "hardNodes", 8_000_000, "hard node count for search")
 
-	cFlags.BoolVar(&clientConfig.draw, "draw", true, "enable draw adjudication")
-	cFlags.IntVar(&clientConfig.drawAfter, "drawAfter", 40, "enables draw adjudication after this many moves")
-	cFlags.IntVar(&clientConfig.drawMargin, "drawMargin", 20, "position considered draw with this margin in adjudication (cp)")
-	cFlags.IntVar(&clientConfig.drawCount, "drawCount", 4, "number of positions drawn back to back for adjudication")
+	cFlags.BoolVar(&clientConfig.Draw, "draw", true, "enable draw adjudication")
+	cFlags.IntVar(&clientConfig.DrawAfter, "drawAfter", 40, "enables draw adjudication after this many moves")
+	cFlags.IntVar(&clientConfig.DrawMargin, "drawMargin", 20, "position considered draw with this margin in adjudication (cp)")
+	cFlags.IntVar(&clientConfig.DrawCount, "drawCount", 4, "number of positions drawn back to back for adjudication")
 
-	cFlags.BoolVar(&clientConfig.win, "win", true, "enable win adjudication")
-	cFlags.IntVar(&clientConfig.winAfter, "winAfter", 40, "enables win adjudication after this many moves")
-	cFlags.IntVar(&clientConfig.winMargin, "winMargin", 600, "positions considered win with this margin in adjudication (cp)")
-	cFlags.IntVar(&clientConfig.winCount, "winCount", 4, "number of positions won back to back for adjudication")
+	cFlags.BoolVar(&clientConfig.Win, "win", true, "enable win adjudication")
+	cFlags.IntVar(&clientConfig.WinAfter, "winAfter", 40, "enables win adjudication after this many moves")
+	cFlags.IntVar(&clientConfig.WinMargin, "winMargin", 600, "positions considered win with this margin in adjudication (cp)")
+	cFlags.IntVar(&clientConfig.WinCount, "winCount", 4, "number of positions won back to back for adjudication")
 
-	cFlags.IntVar(&clientConfig.openingDepth, "openingDepth", 8, "number of random generated opening moves")
-	cFlags.IntVar(&clientConfig.openingMargin, "openingMargin", -1, "margin for what's considered to be balanced opening, -1 to disable (cp)")
+	cFlags.IntVar(&clientConfig.OpeningDepth, "openingDepth", 8, "number of random generated opening moves")
+	cFlags.IntVar(&clientConfig.OpeningMargin, "openingMargin", -1, "margin for what's considered to be balanced opening, -1 to disable (cp)")
 
 	cFlags.Parse(args)
 
@@ -118,7 +118,7 @@ func generators(ctx context.Context, client *shim.Client, output chan<- shim.Pos
 
 	wg := sync.WaitGroup{}
 
-	for range clientConfig.threads {
+	for range clientConfig.Threads {
 		gg := NewGameGen(key)
 		wg.Go(func() {
 			gg.Games(ctx, output)
