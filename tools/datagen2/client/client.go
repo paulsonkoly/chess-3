@@ -43,7 +43,9 @@ type ClientConfig struct {
 	OpeningDepth  int
 	OpeningMargin int
 
-	FilterNoisy bool
+	FilterNoisy  bool
+	FilterMate   bool
+	FilterInCheck bool
 }
 
 var clientConfig ClientConfig
@@ -80,6 +82,8 @@ func Run(config *config.Config, args []string) int {
 	cFlags.IntVar(&clientConfig.OpeningMargin, "openingMargin", -1, "margin for what's considered to be balanced opening, -1 to disable (cp)")
 
 	cFlags.BoolVar(&clientConfig.FilterNoisy, "filterNoisy", true, "omit noisy positions (captures, promotions) from the output")
+	cFlags.BoolVar(&clientConfig.FilterMate, "filterMate", true, "omit positions with a mate score from the output")
+	cFlags.BoolVar(&clientConfig.FilterInCheck, "filterInCheck", true, "omit positions where the side to move is in check from the output")
 
 	cFlags.Parse(args)
 

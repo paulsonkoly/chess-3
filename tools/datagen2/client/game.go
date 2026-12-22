@@ -5,6 +5,7 @@ import (
 
 	"github.com/paulsonkoly/chess-3/board"
 	"github.com/paulsonkoly/chess-3/chess"
+	"github.com/paulsonkoly/chess-3/move"
 	"github.com/paulsonkoly/chess-3/search"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
 )
@@ -30,6 +31,23 @@ func winWDL(c chess.Color) shim.WDL {
 	return shim.BlackWins
 }
 
+func (gg *GameGen) filtered(b *board.Board, bm move.Move, score chess.Score) bool {
+	if bm != 0 && gg.config.FilterNoisy &&
+		(bm.Promo() != chess.NoPiece || b.SquaresToPiece[bm.To()] != chess.NoPiece) {
+		return true
+	}
+
+	if gg.config.FilterMate && score.IsMate() {
+		return true
+	}
+
+	if gg.config.FilterInCheck && b.InCheck(b.STM) {
+		return true
+	}
+
+	return false
+}
+
 func (gg *GameGen) Game(ctx context.Context, b *board.Board) []shim.Position {
 	gg.positions = gg.positions[0:]
 	drawCounter := 0
@@ -44,10 +62,7 @@ func (gg *GameGen) Game(ctx context.Context, b *board.Board) []shim.Position {
 			search.WithNodes(gg.config.HardNodes),
 			search.WithOutput(nil))
 
-		filtered := bm != 0 && gg.config.FilterNoisy &&
-			(bm.Promo() != chess.NoPiece || b.SquaresToPiece[bm.To()] != chess.NoPiece)
-
-		if !filtered {
+		if !gg.filtered(b, bm, score) {
 			gg.positions = append(gg.positions, shim.Position{FEN: b.FEN(), BM: bm, Score: score})
 		}
 

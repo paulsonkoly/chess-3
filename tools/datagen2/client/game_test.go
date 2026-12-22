@@ -258,6 +258,81 @@ func TestGameFilterNoisy(t *testing.T) {
 	}
 }
 
+// TestGameFilterMate plays the same fixed-seed game with and without mate
+// score filtering. The filtered game must be a strict ordered subsequence of
+// the unfiltered one, and every recorded position must have a non-mate score.
+func TestGameFilterMate(t *testing.T) {
+	base := client.ClientConfig{
+		SoftNodes: 2_000,
+		HardNodes: 8_000_000,
+	}
+
+	start := newOpeningBoard(7, 8)
+	startFEN := start.FEN()
+
+	full := newGameGen(base).Game(t.Context(), mustBoard(t, startFEN))
+
+	filterConfig := base
+	filterConfig.FilterMate = true
+	filtered := newGameGen(filterConfig).Game(t.Context(), mustBoard(t, startFEN))
+
+	assert.Less(t, len(filtered), len(full),
+		"the fixed-seed game must contain mate scores for this test to be meaningful")
+
+	j := 0
+	for i, p := range filtered {
+		// the games play out identically, the filtered records must appear in
+		// the unfiltered order
+		for j < len(full) && full[j].FEN != p.FEN {
+			j++
+		}
+		require.Less(t, j, len(full), "filtered position %d is missing from the full game", i)
+		require.Equal(t, full[j], p, "filtered position %d differs from the full game", i)
+		j++
+
+		assert.False(t, p.Score.IsMate(), "position %d records a mate score", i)
+	}
+}
+
+// TestGameFilterInCheck plays the same fixed-seed game with and without
+// in-check position filtering. The filtered game must be a strict ordered
+// subsequence of the unfiltered one, and the side to move must not be in check
+// in any recorded position.
+func TestGameFilterInCheck(t *testing.T) {
+	base := client.ClientConfig{
+		SoftNodes: 2_000,
+		HardNodes: 8_000_000,
+	}
+
+	start := newOpeningBoard(7, 8)
+	startFEN := start.FEN()
+
+	full := newGameGen(base).Game(t.Context(), mustBoard(t, startFEN))
+
+	filterConfig := base
+	filterConfig.FilterInCheck = true
+	filtered := newGameGen(filterConfig).Game(t.Context(), mustBoard(t, startFEN))
+
+	assert.Less(t, len(filtered), len(full),
+		"the fixed-seed game must contain in-check positions for this test to be meaningful")
+
+	j := 0
+	for i, p := range filtered {
+		// the games play out identically, the filtered records must appear in
+		// the unfiltered order
+		for j < len(full) && full[j].FEN != p.FEN {
+			j++
+		}
+		require.Less(t, j, len(full), "filtered position %d is missing from the full game", i)
+		require.Equal(t, full[j], p, "filtered position %d differs from the full game", i)
+		j++
+
+		pb, err := board.FromFEN(p.FEN)
+		require.NoError(t, err)
+		assert.False(t, pb.InCheck(pb.STM), "position %d has the side to move in check", i)
+	}
+}
+
 // TestGameDeterministic asserts the game is a pure function of the starting
 // position and the configuration: identical inputs must replay the identical
 // game. This matters for debugging datagen runs.
