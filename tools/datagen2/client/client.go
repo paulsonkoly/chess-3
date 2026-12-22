@@ -7,12 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paulsonkoly/chess-3/board"
-	"github.com/paulsonkoly/chess-3/chess"
-	"github.com/paulsonkoly/chess-3/search"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/config"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
-	"github.com/paulsonkoly/chess-3/transp"
 )
 
 const (
@@ -27,16 +23,22 @@ const (
 type ClientConfig struct {
 	config.Config
 	threads    int
+
 	softNodes  int
 	hardNodes  int
+
 	draw       bool // TODO: 0 disables?
 	drawAfter  int
 	drawMargin int
 	drawCount  int
+
 	win        bool // TODO: 0 disables?
 	winAfter   int
 	winMargin  int
 	winCount   int
+
+	openingDepth int
+	openingMargin int
 }
 
 var clientConfig ClientConfig
@@ -68,6 +70,9 @@ func Run(config *config.Config, args []string) int {
 	cFlags.IntVar(&clientConfig.winAfter, "winAfter", 40, "enables win adjudication after this many moves")
 	cFlags.IntVar(&clientConfig.winMargin, "winMargin", 600, "positions considered win with this margin in adjudication (cp)")
 	cFlags.IntVar(&clientConfig.winCount, "winCount", 4, "number of positions won back to back for adjudication")
+
+	cFlags.IntVar(&clientConfig.openingDepth, "openingDepth", 8, "number of random generated opening moves")
+	cFlags.IntVar(&clientConfig.openingMargin, "openingMargin", -1, "margin for what's considered to be balanced opening, -1 to disable (cp)")
 
 	cFlags.Parse(args)
 
@@ -114,88 +119,15 @@ func generators(ctx context.Context, client *shim.Client, output chan<- shim.Pos
 	wg := sync.WaitGroup{}
 
 	for range clientConfig.threads {
+		gg := NewGameGen(key)
 		wg.Go(func() {
-			games(ctx, key, output)
+			gg.Games(ctx, output)
 		})
 	}
 
 	wg.Wait()
 
 	return nil
-}
-
-func games(ctx context.Context, key int64, output chan<- shim.Position) {
-	positions := make([]shim.Position, 0)
-	s := search.New(1 * transp.MegaBytes)
-
-	for { // games
-		// 1. generate opening based on key
-		b := &board.Board{}
-
-		// 2. play game based on opening
-		positions = positions[0:]
-		drawCounter := 0
-		winCounter := 0
-		var winSign int
-
-		for moveCounter := 0; ; moveCounter++ {
-			score, bm, _ := s.Go(b,
-				search.WithSoftNodes(clientConfig.softNodes),
-				search.WithNodes(clientConfig.hardNodes),
-				search.WithOutput(nil))
-
-			positions = append(positions, shim.Position{FEN: b.FEN(), BM: bm, Score: score})
-
-			if bm == 0 {
-				break
-			}
-
-			drawMargin := chess.Score(clientConfig.drawMargin)
-			if clientConfig.draw && moveCounter >= clientConfig.drawAfter && -drawMargin <= score && score <= drawMargin {
-				drawCounter++
-			} else {
-				drawCounter = 0
-			}
-
-			if drawCounter >= clientConfig.drawCount {
-				break
-			}
-
-			if clientConfig.win && moveCounter >= clientConfig.winAfter {
-				winMargin := chess.Score(clientConfig.winMargin)
-				if winCounter == 0 {
-					// determine the side winning on the first detection
-					switch {
-					case score < -winMargin:
-						winCounter++
-					case score > winMargin:
-						winCounter++
-						winSign = -1
-					}
-				} else {
-					if score > winMargin {
-						winCounter++
-						winSign *= -1
-					} else {
-						winCounter = 0
-						winSign = 1
-					}
-				}
-			}
-
-			if winCounter >= clientConfig.winCount {
-				break
-			}
-
-			b.MakeMove(bm)
-		}
-
-		// 3. TB correct WDL
-		// 4. filter
-		buckets.RLock()
-		buckets.RUnlock()
-		// 5. send positions on merged channel
-	}
 }
 
 func batchCollector(ctx context.Context, client *shim.Client, input <-chan shim.Position) error {
