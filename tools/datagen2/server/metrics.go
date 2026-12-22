@@ -1,0 +1,40 @@
+package server
+
+import (
+	"strconv"
+
+	"github.com/prometheus/client_golang/prometheus"
+)
+
+var (
+	positionsReceived = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "server_positions_received_total",
+		Help: "positions received from clients",
+	})
+
+	positionsWritten = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "server_positions_written_total",
+		Help: "positions accepted by the sampling policy and written to the epd file",
+	})
+
+	bucketPositions = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "server_bucket_positions",
+		Help: "current number of accepted positions per sampling bucket",
+	}, []string{"bucket"})
+)
+
+func init() {
+	prometheus.MustRegister(positionsReceived, positionsWritten, bucketPositions)
+}
+
+func bucketGauge(bin int) prometheus.Gauge {
+	return bucketPositions.WithLabelValues(strconv.Itoa(bin))
+}
+
+// bucketsInit publishes one series per bucket from the first scrape, even
+// before anything is accepted.
+func bucketsInit(dim int) {
+	for i := range dim {
+		bucketGauge(i)
+	}
+}

@@ -221,11 +221,15 @@ func epdWriter(ctx context.Context, out io.Writer, counters []int, input <-chan 
 	outB := bufio.NewWriter(out)
 	defer outB.Flush()
 
+	bucketsInit(len(counters))
+
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case batch := <-input:
+			positionsReceived.Add(float64(len(batch.Positions)))
+
 			for _, p := range batch.Positions {
 				if p.BinIx >= len(counters) {
 					continue
@@ -233,6 +237,9 @@ func epdWriter(ctx context.Context, out io.Writer, counters []int, input <-chan 
 
 				if slices.Min(counters) == slices.Max(counters) || counters[p.BinIx] < slices.Max(counters) {
 					counters[p.BinIx]++
+
+					positionsWritten.Inc()
+					bucketGauge(p.BinIx).Set(float64(counters[p.BinIx]))
 
 					if _, err := fmt.Fprintf(outB, "%s; %.1f\n", p.FEN, wdlToEPD(p.WDL)); err != nil {
 						return err
