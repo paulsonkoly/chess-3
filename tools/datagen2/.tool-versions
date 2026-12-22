@@ -1,0 +1,2 @@
+protoc 32.1
+protoc-gen-go-grpc 1.6.2

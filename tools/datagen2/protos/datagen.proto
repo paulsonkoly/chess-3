@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package datagen;
+
+option go_package = "./grpc/datagen;datagen";
+
+service Datagen {
+  rpc RequestOpeningKey(OpeningKeyRequest) returns(OpeningKey);
+  rpc SendPositions(Positions) returns(Buckets);
+}
+
+message OpeningKeyRequest {}
+
+message OpeningKey {
+  int64 seed = 1;
+}
+
+message Positions {
+  repeated Position positions = 1;
+}
+
+message Position {
+  string fen = 1;
+  int32 wdl = 2;
+  int32 best_move = 3;
+  int32 score = 4;
+  int32 bucket = 5;
+}
+
+message Buckets {
+  repeated int32 count = 1;
+}

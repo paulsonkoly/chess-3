@@ -7,13 +7,21 @@ import (
 	"slices"
 
 	"github.com/paulsonkoly/chess-3/tools/datagen2/client"
+	"github.com/paulsonkoly/chess-3/tools/datagen2/config"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/server"
 )
 
 func main() {
 	// flags common between client and server
-	var help bool
+	var(
+		help bool
+		logLevel int
+		conf config.Config
+	)
 	flag.BoolVar(&help, "h", false, "help")
+	flag.IntVar(&logLevel, "log", 0, "log level. Lower numbers enable more logs. see https://pkg.go.dev/log/slog#Level")
+	flag.IntVar(&conf.MetricsPort, "metricsPort", 9111, "port for prometheus metrics endpoint (0 disables)")
+	flag.StringVar(&conf.Host, "host", "0.0.0.0", "host to bind open ports to")
 	flag.Parse()
 
 	if help {
@@ -33,8 +41,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, "'server' and 'client' commands cannot be both specified")
 		os.Exit(1)
 	case sIx != -1:
-		server.Run(os.Args[sIx+1:])
+		os.Exit(server.Run(&conf, os.Args[sIx+1:]))
 	case cIx != -1:
-		client.Run(os.Args[cIx+1:])
+		os.Exit(client.Run(&conf, os.Args[cIx+1:]))
 	}
 }
