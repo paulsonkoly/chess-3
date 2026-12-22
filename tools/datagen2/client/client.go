@@ -43,9 +43,11 @@ type ClientConfig struct {
 	OpeningDepth  int
 	OpeningMargin int
 
-	FilterNoisy  bool
-	FilterMate   bool
+	FilterNoisy   bool
+	FilterMate    bool
 	FilterInCheck bool
+
+	TBPath string
 }
 
 var clientConfig ClientConfig
@@ -84,6 +86,8 @@ func Run(config *config.Config, args []string) int {
 	cFlags.BoolVar(&clientConfig.FilterNoisy, "filterNoisy", true, "omit noisy positions (captures, promotions) from the output")
 	cFlags.BoolVar(&clientConfig.FilterMate, "filterMate", true, "omit positions with a mate score from the output")
 	cFlags.BoolVar(&clientConfig.FilterInCheck, "filterInCheck", true, "omit positions where the side to move is in check from the output")
+
+	cFlags.StringVar(&clientConfig.TBPath, "tbPath", "", "path to the syzygy tablebase directory for WDL correction, empty to disable")
 
 	cFlags.Parse(args)
 
@@ -129,13 +133,21 @@ func generators(ctx context.Context, client *shim.Client, output chan<- shim.Pos
 		return err
 	}
 
+	var tb *Tablebase
+	if clientConfig.TBPath != "" {
+		tb, err = NewTablebase(clientConfig.TBPath)
+		if err != nil {
+			return err
+		}
+		defer tb.Close()
+	}
 
 	wg := sync.WaitGroup{}
 
 	for range clientConfig.Threads {
 		// TODO if we need uint64, let's thread uint64 from the beginning
 		rnd := rand.New(rand.NewPCG(uint64(key), uint64(time.Now().Nanosecond())))
-		s:= search.New(1 * transp.MegaBytes)
+		s := search.New(1 * transp.MegaBytes)
 		og := NewOpeningGen(&clientConfig, s, rnd)
 		gg := NewGameGen(s, &clientConfig)
 
@@ -143,8 +155,14 @@ func generators(ctx context.Context, client *shim.Client, output chan<- shim.Pos
 			opening := og.Opening() // TODO pass context, and be cancel aware
 			positions := gg.Game(ctx, opening)
 
-			// // 3. TB correct WDL
-			// // 4. filter
+			if tb != nil {
+				for i := range positions {
+					if wdl, err := tb.Lookup(positions[i].FEN); err == nil {
+						positions[i].WDL = wdl
+					}
+				}
+			}
+
 			// buckets.RLock()
 			// buckets.RUnlock()
 
