@@ -28,7 +28,7 @@ func TestMetricsEpdWriterCounts(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- epdWriter(ctx, out, counters, 0, input, output) }()
+	go func() { done <- epdWriter(ctx, out, counters, 0, 0, input, output) }()
 
 	beforeReceived := testutil.ToFloat64(positionsReceived)
 	beforeWritten := testutil.ToFloat64(positionsWritten)

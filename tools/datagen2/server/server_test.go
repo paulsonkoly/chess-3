@@ -33,10 +33,11 @@ func validGameConfig() shim.GameConfig {
 	}
 }
 
-// TestEpdWriter pins the acceptance policy. A position is written iff its bin
-// is strictly below the current maximum, or every bin is tied, which bounds the
-// final imbalance per bucket at 1. Bins from a misconfigured client that exceed
-// the counter range are skipped, and the counters only ever reflect written
+// TestEpdWriter pins the acceptance policy. A position is written iff its
+// bucket counter is at most slack above the least filled one, which bounds the
+// final imbalance per bucket at slack+1; with slack 0 that is exactly the
+// strict balance policy. Bins from a misconfigured client that exceed the
+// counter range are skipped, and the counters only ever reflect written
 // positions, so the snapshot fed back to the clients always describes the
 // database and not the raw arrivals. Written positions land in the epd file in
 // acceptance order as "FEN; wdl" with wdl in {0.0, 0.5, 1.0}.
@@ -51,7 +52,7 @@ func TestEpdWriter(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- epdWriter(ctx, out, counters, 0, input, output) }()
+	go func() { done <- epdWriter(ctx, out, counters, 0, 0, input, output) }()
 
 	w := func(fen string, wdl shim.WDL, bin int) shim.Position {
 		return shim.Position{FEN: fen, WDL: wdl, BinIx: bin}
@@ -114,7 +115,7 @@ func TestEpdWriterPositionsTarget(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- epdWriter(ctx, out, counters, 3, input, output) }()
+	go func() { done <- epdWriter(ctx, out, counters, 3, 0, input, output) }()
 
 	w := func(fen string, bin int) shim.Position {
 		return shim.Position{FEN: fen, WDL: shim.Draw, BinIx: bin}
@@ -142,6 +143,63 @@ c; 0.5
 	assert.Equal(t, expected, string(data), "exactly the target number of positions are written")
 
 	cancel()
+}
+
+// TestEpdWriterSlack pins the slack policy: a bucket may run up to slack above
+// the least filled one before it starts rejecting, and the least filled bucket
+// always accepts, so the final imbalance per bucket is bounded at slack+1. The
+// burst up front is what the strict policy would have rejected.
+func TestEpdWriterSlack(t *testing.T) {
+	epdPath := filepath.Join(t.TempDir(), "data.epd")
+	out, err := os.Create(epdPath)
+	require.NoError(t, err)
+
+	counters := make([]int, 3)
+	input := make(chan *shim.Positions)
+	output := make(chan *shim.Buckets)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- epdWriter(ctx, out, counters, 0, 2, input, output) }()
+
+	w := func(fen string, bin int) shim.Position {
+		return shim.Position{FEN: fen, WDL: shim.Draw, BinIx: bin}
+	}
+	batch := func(ps ...shim.Position) {
+		input <- &shim.Positions{Positions: ps}
+		got := (<-output).Count
+		assert.Equal(t, snapshot(counters), got, "after batch %s", ps)
+	}
+
+	batch(w("a", 0))                       // [1 0 0]
+	batch(w("b", 0), w("c", 0))            // [3 0 0]: slack 2 lets bin 0 burst ahead
+	batch(w("d", 0))                       // [3 0 0]: bin 0 is slack above the min now, rejected
+	batch(w("e", 1), w("f", 1), w("g", 1)) // [3 3 0]: catch up to the burst
+	batch(w("h", 1))                       // [3 3 0]: rejected at the bound
+	batch(w("i", 2), w("j", 2), w("k", 2)) // [3 3 3]: all tied again
+	batch(w("l", 2))                       // [3 3 4]: all tied, any bin may take the lead
+	batch(w("m", 0), w("n", 1))            // [4 4 4]
+
+	cancel()
+	require.NoError(t, <-done, "epdWriter must exit cleanly on cancellation")
+
+	data, err := os.ReadFile(epdPath)
+	require.NoError(t, err)
+
+	expected := `a; 0.5
+b; 0.5
+c; 0.5
+e; 0.5
+f; 0.5
+g; 0.5
+i; 0.5
+j; 0.5
+k; 0.5
+l; 0.5
+m; 0.5
+n; 0.5
+`
+	assert.Equal(t, expected, string(data))
 }
 
 func TestValidate(t *testing.T) {
@@ -230,6 +288,12 @@ func TestValidate(t *testing.T) {
 	t.Run("positions", func(t *testing.T) {
 		cfg := good()
 		cfg.positions = -1
+		assert.Error(t, cfg.validate())
+	})
+
+	t.Run("slack", func(t *testing.T) {
+		cfg := good()
+		cfg.slack = -1
 		assert.Error(t, cfg.validate())
 	})
 }

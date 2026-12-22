@@ -34,6 +34,7 @@ type ServerConfig struct {
 	openingSeed int64
 	epd         string
 	positions   int
+	slack       int
 
 	shim.GameConfig
 }
@@ -44,6 +45,7 @@ func Run(config *config.Config, args []string) int {
 	sFlags := flag.NewFlagSet("server", flag.ExitOnError)
 	sFlags.StringVar(&serverConfig.epd, "epd", "", "epd file name for the final positions database")
 	sFlags.IntVar(&serverConfig.positions, "positions", 0, "stop after this many positions have been written, 0 disables")
+	sFlags.IntVar(&serverConfig.slack, "slack", 0, "accept while a bucket is at most this far above the least filled one, bounds the final imbalance at slack+1; 0 is the strict balance policy")
 	sFlags.Int64Var(
 		&serverConfig.openingSeed,
 		"openingSeed",
@@ -137,7 +139,7 @@ func Run(config *config.Config, args []string) int {
 
 	eg.Go(func() error {
 		defer close(shutdown)
-		err := epdWriter(ctx, out, counters, serverConfig.positions, positionsIn, bucketsOut)
+		err := epdWriter(ctx, out, counters, serverConfig.positions, serverConfig.slack, positionsIn, bucketsOut)
 		// the writer owns the stop conditions: target reached or a write
 		// failure stops the rest of the server, not just the writer
 		cancel()
@@ -226,7 +228,7 @@ func Run(config *config.Config, args []string) int {
 	return 0
 }
 
-func epdWriter(ctx context.Context, out io.Writer, counters []int, target int, input <-chan *shim.Positions, output chan<- *shim.Buckets) (err error) {
+func epdWriter(ctx context.Context, out io.Writer, counters []int, target int, slack int, input <-chan *shim.Positions, output chan<- *shim.Buckets) (err error) {
 	outB := bufio.NewWriter(out)
 	defer func() {
 		if flushErr := outB.Flush(); err == nil {
@@ -252,7 +254,7 @@ func epdWriter(ctx context.Context, out io.Writer, counters []int, target int, i
 
 				bucketReceivedCounter(p.BinIx).Inc()
 
-				if slices.Min(counters) == slices.Max(counters) || counters[p.BinIx] < slices.Max(counters) {
+				if counters[p.BinIx] <= slices.Min(counters)+slack {
 					counters[p.BinIx]++
 
 					positionsWritten.Inc()
@@ -347,6 +349,10 @@ func (sc *ServerConfig) validate() error {
 
 	if sc.positions < 0 {
 		return fmt.Errorf("positions %d must not be negative", sc.positions)
+	}
+
+	if sc.slack < 0 {
+		return fmt.Errorf("slack %d must not be negative", sc.slack)
 	}
 
 	return nil
