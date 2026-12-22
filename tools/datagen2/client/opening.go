@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"math/rand/v2"
 
 	"github.com/paulsonkoly/chess-3/board"
@@ -26,11 +27,15 @@ func NewOpeningGen(config *ClientConfig, search *search.Search, rnd *rand.Rand) 
 	}
 }
 
-func (og *OpeningGen) Opening() *board.Board {
+func (og *OpeningGen) Opening(ctx context.Context) *board.Board {
 	var b *board.Board
 
 Retry:
 	for {
+		if ctx.Err() != nil {
+			return nil
+		}
+
 		og.ms.Clear()
 		b = board.StartPos()
 
@@ -57,7 +62,12 @@ Retry:
 			score, _, _ := og.search.Go(b,
 				search.WithSoftNodes(og.config.SoftNodes),
 				search.WithNodes(og.config.HardNodes),
+				search.WithStop(ctx.Done()),
 				search.WithOutput(nil))
+
+			if ctx.Err() != nil {
+				return nil
+			}
 
 			openingMargin := chess.Score(og.config.OpeningMargin)
 			if -openingMargin <= score && score <= openingMargin {

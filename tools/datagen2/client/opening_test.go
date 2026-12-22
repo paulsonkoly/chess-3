@@ -1,6 +1,7 @@
 package client_test
 
 import (
+	"context"
 	"math/rand/v2"
 	"strconv"
 	"strings"
@@ -89,7 +90,7 @@ func TestOpening(t *testing.T) {
 	for depth := range 10 {
 		og := newOpeningGen(1, depth, -1, 0)
 
-		b := og.Opening()
+		b := og.Opening(t.Context())
 		assertOpeningInvariants(t, b, depth)
 
 		if depth == 0 {
@@ -102,6 +103,15 @@ func TestOpening(t *testing.T) {
 // opening generator only returns balanced positions. The search score is from
 // the side to move's perspective, but the margin is symmetric around zero, so
 // the assertion holds for both parities.
+// TestOpeningCancel pins the cancellation contract: a cancelled context makes
+// Opening return nil instead of an opening.
+func TestOpeningCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	assert.Nil(t, newOpeningGen(1, 8, -1, 0).Opening(ctx))
+}
+
 func TestOpeningScoreWithinMargin(t *testing.T) {
 	const (
 		margin    = 100
@@ -113,7 +123,7 @@ func TestOpeningScoreWithinMargin(t *testing.T) {
 	s := search.New(1 * transp.MegaBytes)
 
 	for i := range 3 {
-		b := og.Opening()
+		b := og.Opening(t.Context())
 		assertOpeningInvariants(t, b, depth)
 
 		score, _, _ := s.Go(b,
@@ -138,9 +148,9 @@ func TestOpeningDeterministic(t *testing.T) {
 	sameSeedB := newOpeningGen(42, 8, -1, 0)
 	otherSeed := newOpeningGen(43, 8, -1, 0)
 
-	bA := sameSeedA.Opening()
-	bB := sameSeedB.Opening()
-	bC := otherSeed.Opening()
+	bA := sameSeedA.Opening(t.Context())
+	bB := sameSeedB.Opening(t.Context())
+	bC := otherSeed.Opening(t.Context())
 
 	assert.Equal(t, bA.FEN(), bB.FEN(), "same seed must reproduce the same opening")
 	assert.NotEqual(t, bA.FEN(), bC.FEN(), "different seeds must give different openings")
@@ -157,7 +167,7 @@ func TestOpeningUnique(t *testing.T) {
 
 	seen := make(map[string]bool, openings)
 	for i := range openings {
-		b := og.Opening()
+		b := og.Opening(t.Context())
 		assertOpeningInvariants(t, b, 8)
 
 		fen := b.FEN()

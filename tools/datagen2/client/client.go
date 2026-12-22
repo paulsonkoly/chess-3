@@ -2,14 +2,17 @@ package client
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"os/signal"
 	"runtime"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -107,6 +110,9 @@ func Run(config *config.Config, args []string) int {
 
 	clientConfig.Config = *config
 
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
 	ds := make([]sampling.Discretiser, 0)
 
 	if clientConfig.sampleImbalance {
@@ -129,15 +135,19 @@ func Run(config *config.Config, args []string) int {
 		}
 
 		go func() {
-			if err := http.Serve(metricsLis, promhttp.Handler()); err != nil {
+			if err := http.Serve(metricsLis, promhttp.Handler()); err != nil && !errors.Is(err, net.ErrClosed) {
 				slog.Error("client metrics serve failed", "error", err)
 			}
+		}()
+
+		go func() {
+			<-ctx.Done()
+			metricsLis.Close()
 		}()
 	}
 
 	wg := sync.WaitGroup{}
 
-	ctx := context.Background()
 	positions := make(chan shim.Position, PositionQueueDepth)
 
 	client, err := shim.NewClient(config.Host, config.GrpcPort)
@@ -192,8 +202,16 @@ func generators(ctx context.Context, client *shim.Client, ds sampling.Combined, 
 		gg := NewGameGen(s, &clientConfig, tb, ds)
 
 		for {
-			opening := og.Opening() // TODO pass context, and be cancel aware
+			opening := og.Opening(ctx)
+			if opening == nil {
+				return nil
+			}
+
 			positions := gg.Game(ctx, opening)
+			if positions == nil {
+				return nil
+			}
+
 			gamesTotal.Inc()
 
 			if clientConfig.SamplePerGame > 0 {
@@ -201,7 +219,11 @@ func generators(ctx context.Context, client *shim.Client, ds sampling.Combined, 
 			}
 
 			for _, position := range positions {
-				output <- position
+				select {
+				case output <- position:
+				case <-ctx.Done():
+					return nil
+				}
 			}
 		}
 	}

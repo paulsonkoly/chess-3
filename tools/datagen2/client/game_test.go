@@ -1,8 +1,10 @@
 package client_test
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/paulsonkoly/chess-3/board"
 	"github.com/paulsonkoly/chess-3/chess"
@@ -30,7 +32,7 @@ func newTBGameGen(config client.ClientConfig, tb *client.Tablebase, ds sampling.
 // from, so the tests don't always play out from startpos.
 func newOpeningBoard(seed uint64, depth int) *board.Board {
 	og := newOpeningGen(seed, depth, -1, 0)
-	return og.Opening()
+	return og.Opening(context.Background())
 }
 
 // mustBoard parses a FEN into a fresh board.
@@ -424,6 +426,30 @@ func TestGameBinIx(t *testing.T) {
 		bins[p.BinIx] = true
 	}
 	assert.Greater(t, len(bins), 1, "the game must span several bins to be discriminating")
+}
+
+// TestGameCancel pins the cancellation contract: a cancelled context makes
+// Game return nil (a half finished game must not be emitted or labelled).
+func TestGameCancel(t *testing.T) {
+	config := client.ClientConfig{
+		SoftNodes: 2_000,
+		HardNodes: 8_000_000,
+		WinCount:  4,
+	}
+	start := newOpeningBoard(7, 8)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	assert.Nil(t, newGameGen(config, noSampling).Game(ctx, start))
+
+	ctx, cancel = context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		cancel()
+	}()
+
+	positions := newGameGen(config, noSampling).Game(ctx, mustBoard(t, start.FEN()))
+	assert.Nil(t, positions, "a cancelled game must return nil, not partial positions")
 }
 
 // TestGameDeterministic asserts the game is a pure function of the starting

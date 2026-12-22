@@ -76,7 +76,12 @@ func (gg *GameGen) Game(ctx context.Context, b *board.Board) []shim.Position {
 		score, bm, _ := gg.search.Go(b,
 			search.WithSoftNodes(gg.config.SoftNodes),
 			search.WithNodes(gg.config.HardNodes),
+			search.WithStop(ctx.Done()),
 			search.WithOutput(nil))
+
+		if ctx.Err() != nil {
+			return nil
+		}
 
 		if filtered, skip := gg.filtered(b, bm, score); skip {
 			filtered.Inc()
