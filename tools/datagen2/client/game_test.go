@@ -1,0 +1,225 @@
+package client_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/paulsonkoly/chess-3/board"
+	"github.com/paulsonkoly/chess-3/chess"
+	"github.com/paulsonkoly/chess-3/search"
+	"github.com/paulsonkoly/chess-3/tools/datagen2/client"
+	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
+	"github.com/paulsonkoly/chess-3/transp"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func newGameGen(config client.ClientConfig) *client.GameGen {
+	s := search.New(1 * transp.MegaBytes)
+	return client.NewGameGen(s, &config)
+}
+
+// newOpeningBoard generates a deterministic opening position to start a game
+// from, so the tests don't always play out from startpos.
+func newOpeningBoard(seed uint64, depth int) *board.Board {
+	og := newOpeningGen(seed, depth, -1, 0)
+	return og.Opening()
+}
+
+// wdlOfWinner is the WDL of a game won by c, from White's perspective.
+func wdlOfWinner(c chess.Color) shim.WDL {
+	if c == chess.White {
+		return shim.WhiteWins
+	}
+	return shim.BlackWins
+}
+
+// wdlFromScore derives the WDL a position implies on its own: the search score
+// is from the side to move's perspective, the WDL is from White's.
+func wdlFromScore(t *testing.T, fen string, score chess.Score, winMargin int) shim.WDL {
+	t.Helper()
+
+	fields := strings.Fields(fen)
+	require.Len(t, fields, 6)
+
+	var stm chess.Color
+	switch fields[1] {
+	case "w":
+		stm = chess.White
+	case "b":
+		stm = chess.Black
+	default:
+		t.Fatalf("invalid side to move %q in FEN %s", fields[1], fen)
+	}
+
+	margin := chess.Score(winMargin)
+	switch {
+	case score > margin:
+		return wdlOfWinner(stm)
+	case score < -margin:
+		return wdlOfWinner(stm.Flip())
+	default:
+		return shim.Draw
+	}
+}
+
+// assertGameChain replays the positions of a game and asserts:
+//
+//   - the first position is the board the game was started from
+//   - every position is legal
+//   - every best move except possibly the last is legal in its position
+//   - consecutive FENs follow from playing the previous best move
+//   - a best move of 0 means the side to move has no legal moves (mate or
+//     stalemate) and is only allowed on the last position, and its WDL matches
+//     the board result; an adjudicated game ends with a playable best move
+//     that was never played
+//
+// Game consumes the board it is given, so the starting board must be passed as
+// its FEN captured before the game.
+func assertGameChain(t *testing.T, startFEN string, positions []shim.Position) {
+	t.Helper()
+
+	require.NotEmpty(t, positions, "a game must produce at least one position")
+	assert.Equal(t, startFEN, positions[0].FEN, "first position must be the starting board")
+
+	b, err := board.FromFEN(startFEN)
+	require.NoError(t, err)
+
+	for i, p := range positions {
+		require.NoError(t, b.Valid(), "position %d is not valid", i)
+
+		if i == len(positions)-1 {
+			if p.BM == 0 {
+				assert.Zero(t, legalMoveCount(b),
+					"BM == 0 on the last position requires mate or stalemate")
+
+				// the game ended on the board: the WDL must follow from it
+				want := shim.Draw
+				if b.InCheck(b.STM) {
+					want = wdlOfWinner(b.STM.Flip())
+				}
+				assert.Equal(t, want, p.WDL, "terminal WDL must match the board result")
+			}
+			break
+		}
+
+		require.NotZero(t, p.BM, "only the last position may have no best move")
+		require.True(t, b.IsPseudoLegal(p.BM), "position %d best move is not pseudo legal", i)
+
+		b.MakeMove(p.BM)
+		require.False(t, b.InCheck(b.STM.Flip()),
+			"position %d best move leaves the king in check", i)
+
+		assert.Equal(t, b.FEN(), positions[i+1].FEN, "FEN chain broken after position %d", i)
+	}
+}
+
+// TestGamePlaysOutToResult plays a full game without adjudication. The game
+// must run until the side to move has no legal moves, and every recorded
+// position must chain legally.
+func TestGamePlaysOutToResult(t *testing.T) {
+	config := client.ClientConfig{
+		SoftNodes: 2_000,
+		HardNodes: 8_000_000,
+		// Draw and Win adjudication disabled: the game must play out to a
+		// mate or stalemate
+	}
+	gg := newGameGen(config)
+	start := newOpeningBoard(7, 8)
+	startFEN := start.FEN()
+
+	positions := gg.Game(t.Context(), start)
+
+	assertGameChain(t, startFEN, positions)
+
+	// a finished game has a single result: every position carries the same WDL
+	for i, p := range positions[1:] {
+		assert.Equal(t, positions[0].WDL, p.WDL, "position %d has a different WDL", i+1)
+	}
+	require.NotEqual(t, shim.Draw, positions[0].WDL,
+		"expected the fixed-seed game to end in a decisive result")
+
+	// weak fixed-seed play ends long before this; a runaway indicates the game
+	// generator is shuffling without progress
+	assert.Less(t, len(positions), 600, "game played too many moves")
+}
+
+// TestGameDrawAdjudication: a draw margin that every evaluation falls into and
+// DrawAfter == 0 must end the game after exactly DrawCount positions.
+func TestGameDrawAdjudication(t *testing.T) {
+	config := client.ClientConfig{
+		SoftNodes:  2_000,
+		HardNodes:  8_000_000,
+		Draw:       true,
+		DrawAfter:  0,
+		DrawMargin: 10_000, // chess.Inf, every score is within the margin
+		DrawCount:  3,
+	}
+	gg := newGameGen(config)
+	start := newOpeningBoard(7, 8)
+	startFEN := start.FEN()
+
+	positions := gg.Game(t.Context(), start)
+
+	assert.Len(t, positions, config.DrawCount)
+	// the last best move was recorded but never played
+	assert.NotZero(t, positions[len(positions)-1].BM)
+	assertGameChain(t, startFEN, positions)
+
+	for i, p := range positions {
+		assert.Equal(t, shim.Draw, p.WDL, "position %d must be annotated as a draw", i)
+		assert.Equal(t, shim.Draw, wdlFromScore(t, p.FEN, p.Score, config.DrawMargin),
+			"position %d score does not support a draw result", i)
+	}
+}
+
+// TestGameWinAdjudication: WinAfter == 0 with WinCount == 2 must end the game
+// once the same side has been decisively ahead for two consecutive positions.
+// The expected winner is derived from the recorded scores and side to move.
+func TestGameWinAdjudication(t *testing.T) {
+	config := client.ClientConfig{
+		SoftNodes: 2_000,
+		HardNodes: 8_000_000,
+		Win:       true,
+		WinAfter:  0,
+		WinMargin: 1,
+		WinCount:  2,
+	}
+	gg := newGameGen(config)
+	start := newOpeningBoard(7, 8)
+	startFEN := start.FEN()
+
+	positions := gg.Game(t.Context(), start)
+
+	assert.Len(t, positions, config.WinCount)
+	assert.NotZero(t, positions[len(positions)-1].BM)
+	assertGameChain(t, startFEN, positions)
+
+	want := wdlFromScore(t, positions[0].FEN, positions[0].Score, config.WinMargin)
+	require.NotEqual(t, shim.Draw, want,
+		"the first position must be decisive for this test")
+
+	for i, p := range positions {
+		assert.Equal(t, want, p.WDL, "position %d has the wrong WDL", i)
+		assert.Equal(t, want, wdlFromScore(t, p.FEN, p.Score, config.WinMargin),
+			"position %d score does not support the result", i)
+	}
+}
+
+// TestGameDeterministic asserts the game is a pure function of the starting
+// position and the configuration: identical inputs must replay the identical
+// game. This matters for debugging datagen runs.
+func TestGameDeterministic(t *testing.T) {
+	config := client.ClientConfig{
+		SoftNodes: 2_000,
+		HardNodes: 8_000_000,
+	}
+
+	// two independent boards from the same seeded opening: identical starting
+	// positions without copying boards
+	a := newGameGen(config).Game(t.Context(), newOpeningBoard(7, 8))
+	b := newGameGen(config).Game(t.Context(), newOpeningBoard(7, 8))
+
+	require.NotEmpty(t, a)
+	assert.Equal(t, a, b)
+}

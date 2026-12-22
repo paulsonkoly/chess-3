@@ -3,12 +3,15 @@ package client
 import (
 	"context"
 	"flag"
+	"math/rand/v2"
 	"runtime"
 	"sync"
 	"time"
 
+	"github.com/paulsonkoly/chess-3/search"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/config"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
+	"github.com/paulsonkoly/chess-3/transp"
 )
 
 const (
@@ -22,22 +25,22 @@ const (
 
 type ClientConfig struct {
 	config.Config
-	Threads    int
+	Threads int
 
-	SoftNodes  int
-	HardNodes  int
+	SoftNodes int
+	HardNodes int
 
 	Draw       bool // TODO: 0 disables?
 	DrawAfter  int
 	DrawMargin int
 	DrawCount  int
 
-	Win        bool // TODO: 0 disables?
-	WinAfter   int
-	WinMargin  int
-	WinCount   int
+	Win       bool // TODO: 0 disables?
+	WinAfter  int
+	WinMargin int
+	WinCount  int
 
-	OpeningDepth int
+	OpeningDepth  int
 	OpeningMargin int
 }
 
@@ -75,6 +78,8 @@ func Run(config *config.Config, args []string) int {
 	cFlags.IntVar(&clientConfig.OpeningMargin, "openingMargin", -1, "margin for what's considered to be balanced opening, -1 to disable (cp)")
 
 	cFlags.Parse(args)
+
+	// TODO : validate cmd line arguments.
 
 	clientConfig.Config = *config
 
@@ -116,13 +121,29 @@ func generators(ctx context.Context, client *shim.Client, output chan<- shim.Pos
 		return err
 	}
 
+
 	wg := sync.WaitGroup{}
 
 	for range clientConfig.Threads {
-		gg := NewGameGen(key)
-		wg.Go(func() {
-			gg.Games(ctx, output)
-		})
+		// TODO if we need uint64, let's thread uint64 from the beginning
+		rnd := rand.New(rand.NewPCG(uint64(key), uint64(time.Now().Nanosecond())))
+		s:= search.New(1 * transp.MegaBytes)
+		og := NewOpeningGen(&clientConfig, s, rnd)
+		gg := NewGameGen(s, &clientConfig)
+
+		for {
+			opening := og.Opening() // TODO pass context, and be cancel aware
+			positions := gg.Game(ctx, opening)
+
+			// // 3. TB correct WDL
+			// // 4. filter
+			// buckets.RLock()
+			// buckets.RUnlock()
+
+			for _, position := range positions {
+				output <- position
+			}
+		}
 	}
 
 	wg.Wait()

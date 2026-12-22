@@ -2,98 +2,101 @@ package client
 
 import (
 	"context"
-	"math/rand/v2"
-	"time"
 
+	"github.com/paulsonkoly/chess-3/board"
 	"github.com/paulsonkoly/chess-3/chess"
 	"github.com/paulsonkoly/chess-3/search"
 	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
-	"github.com/paulsonkoly/chess-3/transp"
 )
 
 type GameGen struct {
-	rnd *rand.Rand
+	search    *search.Search
+	positions []shim.Position
+	config    *ClientConfig
 }
 
-func NewGameGen(key int64) * GameGen {
+func NewGameGen(search *search.Search, config *ClientConfig) *GameGen {
 	return &GameGen{
-		rnd: rand.New(rand.NewPCG(uint64(key), uint64(time.Now().Nanosecond()))),
+		positions: make([]shim.Position, 0),
+		search:    search,
+		config:    config,
 	}
 }
 
-func (gg * GameGen)Games(ctx context.Context, output chan <- shim.Position) {
-	positions := make([]shim.Position, 0)
-	s := search.New(1 * transp.MegaBytes)
-	og := NewOpeningGen(&clientConfig, s, gg.rnd)
-
-	for {
-
-		b := og.Opening()
-
-		positions = positions[0:]
-		drawCounter := 0
-		winCounter := 0
-		var winSign int
-
-		for moveCounter := 0; ; moveCounter++ {
-			score, bm, _ := s.Go(b,
-				search.WithSoftNodes(clientConfig.SoftNodes),
-				search.WithNodes(clientConfig.HardNodes),
-				search.WithOutput(nil))
-
-			positions = append(positions, shim.Position{FEN: b.FEN(), BM: bm, Score: score})
-
-			if bm == 0 {
-				break
-			}
-
-			drawMargin := chess.Score(clientConfig.DrawMargin)
-			if clientConfig.Draw && moveCounter >= clientConfig.DrawAfter && -drawMargin <= score && score <= drawMargin {
-				drawCounter++
-			} else {
-				drawCounter = 0
-			}
-
-			if drawCounter >= clientConfig.DrawCount {
-				break
-			}
-
-			if clientConfig.Win && moveCounter >= clientConfig.WinAfter {
-				winMargin := chess.Score(clientConfig.WinMargin)
-				if winCounter == 0 {
-					// determine the side winning on the first detection
-					switch {
-					case score < -winMargin:
-						winCounter++
-					case score > winMargin:
-						winCounter++
-						winSign = -1
-					}
-				} else {
-					if score > winMargin {
-						winCounter++
-						winSign *= -1
-					} else {
-						winCounter = 0
-						winSign = 1
-					}
-				}
-			}
-
-			if winCounter >= clientConfig.WinCount {
-				break
-			}
-
-			b.MakeMove(bm)
-		}
-
-		// 3. TB correct WDL
-		// 4. filter
-		buckets.RLock()
-		buckets.RUnlock()
-
-		for _, position := range positions {
-			output <- position
-		}
+func winWDL(c chess.Color) shim.WDL {
+	if c == chess.White {
+		return shim.WhiteWins
 	}
+	return shim.BlackWins
+}
+
+func (gg *GameGen) Game(ctx context.Context, b *board.Board) []shim.Position {
+	gg.positions = gg.positions[0:]
+	drawCounter := 0
+	winCounter := 0
+	var winSide chess.Color
+
+	var result shim.WDL
+
+	for moveCounter := 0; ; moveCounter++ {
+		score, bm, _ := gg.search.Go(b,
+			search.WithSoftNodes(gg.config.SoftNodes),
+			search.WithNodes(gg.config.HardNodes),
+			search.WithOutput(nil))
+
+		gg.positions = append(gg.positions, shim.Position{FEN: b.FEN(), BM: bm, Score: score})
+
+		if bm == 0 {
+			if b.InCheck(b.STM) {
+				result = winWDL(b.STM.Flip())
+			} else {
+				result = shim.Draw
+			}
+			break
+		}
+
+		drawMargin := chess.Score(gg.config.DrawMargin)
+		if gg.config.Draw && moveCounter >= gg.config.DrawAfter && -drawMargin <= score && score <= drawMargin {
+			drawCounter++
+		} else {
+			drawCounter = 0
+		}
+
+		if gg.config.Draw && drawCounter >= gg.config.DrawCount {
+			result = shim.Draw
+			break
+		}
+
+		if gg.config.Win && moveCounter >= gg.config.WinAfter {
+			winMargin := chess.Score(gg.config.WinMargin)
+			ahead := b.STM
+			if score < -winMargin {
+				ahead = b.STM.Flip()
+			}
+
+			switch {
+			case -winMargin <= score && score <= winMargin:
+				winCounter = 0
+			case winCounter > 0 && ahead != winSide:
+				winSide = ahead
+				winCounter = 1
+			default:
+				winSide = ahead
+				winCounter++
+			}
+		}
+
+		if gg.config.Win && winCounter > 0 && winCounter >= gg.config.WinCount {
+			result = winWDL(winSide)
+			break
+		}
+
+		b.MakeMove(bm)
+	}
+
+	for i := range gg.positions {
+		gg.positions[i].WDL = result
+	}
+
+	return gg.positions
 }
