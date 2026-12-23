@@ -35,6 +35,7 @@ const (
 )
 
 type ClientConfig struct {
+	GrpcHost    string
 	Threads     int
 	TBPath      string
 	OpeningBook string
@@ -46,6 +47,7 @@ var clientConfig ClientConfig
 
 func Run(config *config.Config, args []string) int {
 	cFlags := flag.NewFlagSet("client", flag.ExitOnError)
+	cFlags.StringVar(&clientConfig.GrpcHost, "grpcHost", "", "grpc host to dial")
 	cFlags.IntVar(
 		&clientConfig.Threads,
 		"threads",
@@ -64,7 +66,7 @@ func Run(config *config.Config, args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	client, err := shim.NewClient(config.Host, config.GrpcPort)
+	client, err := shim.NewClient(clientConfig.GrpcHost, config.GrpcPort)
 	if err != nil {
 		panic(err)
 	}
@@ -112,13 +114,13 @@ func Run(config *config.Config, args []string) int {
 	buckets = Buckets{counters: make([]int, combined.Dim())}
 
 	if config.MetricsPort != 0 {
-		metricsLis, err := net.Listen("tcp", fmt.Sprintf("%s:%d", config.Host, config.MetricsPort))
+		metricsLis, err := net.Listen("tcp", fmt.Sprintf("%s:%d", config.MetricsHost, config.MetricsPort))
 		if err != nil {
 			panic(err)
 		}
 
 		go func() {
-			if err := http.Serve(metricsLis, promhttp.Handler()); err != nil && !errors.Is(err, net.ErrClosed) {
+			if err := http.Serve(metricsLis, promhttp.HandlerFor(registry, promhttp.HandlerOpts{})); err != nil && !errors.Is(err, net.ErrClosed) {
 				slog.Error("client metrics serve failed", "error", err)
 			}
 		}()

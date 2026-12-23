@@ -31,6 +31,7 @@ const (
 
 type ServerConfig struct {
 	config.Config
+	GrpcHost    string
 	openingSeed uint64
 	epd         string
 	positions   int
@@ -43,6 +44,7 @@ var serverConfig ServerConfig
 
 func Run(config *config.Config, args []string) int {
 	sFlags := flag.NewFlagSet("server", flag.ExitOnError)
+	sFlags.StringVar(&serverConfig.GrpcHost, "grpcHost", "0.0.0.0", "grpc address to bind")
 	sFlags.StringVar(&serverConfig.epd, "epd", "", "epd file name for the final positions database")
 	sFlags.IntVar(&serverConfig.positions, "positions", 0, "stop after this many positions have been written, 0 disables")
 	sFlags.IntVar(&serverConfig.slack, "slack", 0, "accept while a bucket is at most this far above the least filled one, bounds the final imbalance at slack+1; 0 is the strict balance policy")
@@ -150,13 +152,13 @@ func Run(config *config.Config, args []string) int {
 	})
 
 	if config.MetricsPort != 0 {
-		metricsLis, err := net.Listen("tcp", fmt.Sprintf("%s:%d", config.Host, config.MetricsPort))
+		metricsLis, err := net.Listen("tcp", fmt.Sprintf("%s:%d", config.MetricsHost, config.MetricsPort))
 		if err != nil {
-			slog.Error("failed to bind metrics port", "host", config.Host, "port", config.MetricsPort, "error", err)
+			slog.Error("failed to bind metrics port", "host", config.MetricsHost, "port", config.MetricsPort, "error", err)
 			return app.ExitFailure
 		}
 		metricsSrv := &http.Server{
-			Handler:           promhttp.Handler(),
+			Handler:           promhttp.HandlerFor(registry, promhttp.HandlerOpts{}),
 			ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout:       5 * time.Second,
 		}
@@ -183,9 +185,9 @@ func Run(config *config.Config, args []string) int {
 		})
 	}
 
-	grpcLis, err := net.Listen("tcp", fmt.Sprintf("%s:%d", config.Host, config.GrpcPort))
+	grpcLis, err := net.Listen("tcp", fmt.Sprintf("%s:%d", serverConfig.GrpcHost, config.GrpcPort))
 	if err != nil {
-		slog.Error("failed to bind grpc port", "host", config.Host, "port", config.GrpcPort, "error", err)
+		slog.Error("failed to bind grpc port", "host", serverConfig.GrpcHost, "port", config.GrpcPort, "error", err)
 		return app.ExitFailure
 	}
 
