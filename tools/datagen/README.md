@@ -70,5 +70,5 @@ Usage of client:
   -tbPath string
     	path to the syzygy tablebase directory for WDL correction, empty to disable
   -threads int
-    	Number of working threads. 0 is num cpus. (default 8)
+    	Number of working threads. 0 is num cpus. (default 0)
 ```

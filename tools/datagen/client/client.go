@@ -49,13 +49,17 @@ func Run(config *config.Config, args []string) int {
 	cFlags.IntVar(
 		&clientConfig.Threads,
 		"threads",
-		runtime.NumCPU(),
-		"Number of working threads. 0 is num cpus.")
+		0,
+		"number of working threads, 0 is num cpus")
 
 	cFlags.StringVar(&clientConfig.TBPath, "tbPath", "", "path to the syzygy tablebase directory for WDL correction, empty to disable")
 	cFlags.StringVar(&clientConfig.OpeningBook, "openingBook", "", "path to an epd opening book of endgame positions, empty disables; every thread starts every game from a book position")
 
 	cFlags.Parse(args)
+
+	if clientConfig.Threads == 0 {
+		clientConfig.Threads = runtime.NumCPU()
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
