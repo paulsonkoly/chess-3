@@ -5,16 +5,22 @@ package datagen;
 option go_package = "./grpc/datagen;datagen";
 
 service Datagen {
-  rpc RequestConfig(ConfigRequest) returns(Config);
-  rpc RequestOpening(OpeningRequest) returns(Opening);
-  rpc RegisterGame(Game) returns(GameAck);
+  rpc RequestOpeningKey(OpeningKeyRequest) returns(OpeningKey);
+  rpc GetConfig(ConfigRequest) returns(Config);
+  rpc SendPositions(Positions) returns(Buckets);
+}
+
+message OpeningKeyRequest {}
+
+message OpeningKey {
+  uint64 seed = 1;
 }
 
 message ConfigRequest {}
 
 message Config {
-  int64 soft_nodes = 1;
-  int64 hard_nodes = 2;
+  int32 soft_nodes = 1;
+  int32 hard_nodes = 2;
   bool draw = 3;
   int32 draw_after = 4;
   int32 draw_margin = 5;
@@ -23,23 +29,30 @@ message Config {
   int32 win_after = 8;
   int32 win_margin = 9;
   int32 win_count = 10;
+  int32 opening_depth = 11;
+  int32 opening_margin = 12;
+  bool filter_noisy = 13;
+  bool filter_mate = 14;
+  bool filter_in_check = 15;
+  int32 sample_per_game = 16;
+  bool tb_correct = 17;
+  bool sample_phase = 18;
+  bool sample_outcome = 19;
+  bool sample_imbalance = 20;
 }
 
-message OpeningRequest {}
-
-message Opening {
-  string fen = 1;
-}
-
-message Game {
-  int32 wdl = 1;
-  repeated Position positions = 2;
+message Positions {
+  repeated Position positions = 1;
 }
 
 message Position {
   string fen = 1;
-  int32 best_move = 2;
-  int32 score = 3;
+  int32 wdl = 2;
+  int32 best_move = 3;
+  int32 score = 4;
+  int32 bucket = 5;
 }
 
-message GameAck{}
+message Buckets {
+  repeated int32 count = 1;
+}

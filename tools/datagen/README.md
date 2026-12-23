@@ -1,54 +1,74 @@
 # datagen
 
-A command-line tool to generate games played by chess-3. Games are saved in an Sqlite3 database for further processing. The program is a distributed client-server architecture.
+Distributed positions database generator.
+
+Plays games on the clients and collects them in an EPD file on the server. Positions are filtered and sampled to a uniform distribution on configurable feature criteria.
+
+> [!HINT] Normal plays starve the endgame phase sampler, to mitigate start at least one client with an endgame opening book.
 
 ## server
 
 ```
 Usage of server:
-  -WinAfter int
-      enables win adjudication after this many moves (default 40)
-  -dbFile string
-      file name for the database (default "datagen.db")
   -draw
-      enable draw adjudication (default true)
+    	enable draw adjudication (default true)
   -drawAfter int
-      enables draw adjudication after this many moves (default 40)
+    	enables draw adjudication after this many moves (default 40)
   -drawCount int
-      number of positions drawn back to back for adjudication (default 4)
+    	number of positions drawn back to back for adjudication (default 4)
   -drawMargin int
-      position considered draw with this margin in adjudication (cp) (default 20)
-  -gameCount int
-      number of games to generate (default 1000000)
+    	position considered draw with this margin in adjudication (cp) (default 50)
+  -epd string
+    	epd file name for the final positions database
+  -filterInCheck
+    	omit positions where the side to move is in check from the output (default true)
+  -filterMate
+    	omit positions with a mate score from the output (default true)
+  -filterNoisy
+    	omit noisy positions (captures, promotions) from the output (default true)
   -hardNodes int
-      hard node count for search (default 8000000)
-  -host string
-      host to listen on (default "localhost")
+    	hard node count for search (default 8000000)
   -openingDepth int
-      number of random generated opening moves (default 8)
+    	number of random generated opening moves (default 8)
   -openingMargin int
-      margin for what's considered to be balanced opening (cp) (default 300)
-  -port int
-      port to listen on (default 9001)
+    	margin for what's considered to be balanced opening, -1 to disable (cp) (default -1)
+  -openingSeed uint
+    	random seed used for generating openings. Default 0 is a current time based seed.
+  -positions int
+    	stop after this many positions have been written, 0 disables
+  -sampleImbalance
+    	sample positions for material imbalance
+  -sampleOutcome
+    	sample positions for outcome (default true)
+  -samplePerGame int
+    	sample this many positions per game, 0 disables (default 15)
+  -samplePhase
+    	sample positions for game phase (default true)
+  -slack int
+    	accept while a bucket is at most this far above the least filled one, bounds the final imbalance at slack+1; 0 is the strict balance policy
   -softNodes int
-      soft node count for search (default 15000)
+    	soft node count for search (default 15000)
+  -tbCorrect
+    	correct WDL labels with the syzygy tablebase, clients must be given tbPath
   -win
-      enable win adjudication (default true)
+    	enable win adjudication (default true)
+  -winAfter int
+    	enables win adjudication after this many moves (default 40)
   -winCount int
-      number of positions won back to back for adjudication (default 4)
+    	number of positions won back to back for adjudication (default 4)
   -winMargin int
-      positions considered win with this margin in adjudication (cp) (default 600)
+    	positions considered win with this margin in adjudication (cp) (default 600)
 ```
 
-## client
+## Client
 
 ```
+
 Usage of client:
-  -host string
-      host to connect to (default "localhost")
-  -port int
-      port to connect to (default 9001)
+  -openingBook string
+    	path to an epd opening book of endgame positions, empty disables; every thread starts every game from a book position
+  -tbPath string
+    	path to the syzygy tablebase directory for WDL correction, empty to disable
   -threads int
-      number of worker threads (default 8)
+    	Number of working threads. 0 is num cpus. (default 8)
 ```
-

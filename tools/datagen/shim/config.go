@@ -1,14 +1,85 @@
 package shim
 
-type Config struct {
-	SoftNodes  int  // SoftNodes is the search soft node count.
-	HardNodes  int  // HardNodes is the search hard node count.
-	Draw       bool // Draw enables draw adjudication.
-	DrawAfter  int  // DrawAfter determines how many moves have to be played before considering draw adjudication.
-	DrawMargin int  // DrawScore determines the margin for draw adjudication.
-	DrawCount  int  // DrawCount is the minimum number of back to back positions for draw adjudication.
-	Win        bool // Win enables win adjudication.
-	WinAfter   int  // WinAfter determines how many moves have to be played before considering win adjudication.
-	WinMargin  int  // WinScore determines the margin for win adjudication.
-	WinCount   int  // WinCount is the minimum number of back to back positions for win adjudication.
+import (
+	pb "github.com/paulsonkoly/chess-3/tools/datagen/grpc/datagen"
+)
+
+type GameConfig struct {
+	SoftNodes int
+	HardNodes int
+
+	Draw       bool
+	DrawAfter  int
+	DrawMargin int
+	DrawCount  int
+
+	Win       bool
+	WinAfter  int
+	WinMargin int
+	WinCount  int
+
+	OpeningDepth  int
+	OpeningMargin int
+
+	FilterNoisy   bool
+	FilterMate    bool
+	FilterInCheck bool
+
+	SamplePerGame int
+
+	TBCorrect bool
+
+	SamplePhase     bool
+	SampleOutcome   bool
+	SampleImbalance bool
+}
+
+func GameConfigFromProto(g *pb.Config) GameConfig {
+	return GameConfig{
+		SoftNodes:       int(g.GetSoftNodes()),
+		HardNodes:       int(g.GetHardNodes()),
+		Draw:            g.GetDraw(),
+		DrawAfter:       int(g.GetDrawAfter()),
+		DrawMargin:      int(g.GetDrawMargin()),
+		DrawCount:       int(g.GetDrawCount()),
+		Win:             g.GetWin(),
+		WinAfter:        int(g.GetWinAfter()),
+		WinMargin:       int(g.GetWinMargin()),
+		WinCount:        int(g.GetWinCount()),
+		OpeningDepth:    int(g.GetOpeningDepth()),
+		OpeningMargin:   int(g.GetOpeningMargin()),
+		FilterNoisy:     g.GetFilterNoisy(),
+		FilterMate:      g.GetFilterMate(),
+		FilterInCheck:   g.GetFilterInCheck(),
+		SamplePerGame:   int(g.GetSamplePerGame()),
+		TBCorrect:       g.GetTbCorrect(),
+		SamplePhase:     g.GetSamplePhase(),
+		SampleOutcome:   g.GetSampleOutcome(),
+		SampleImbalance: g.GetSampleImbalance(),
+	}
+}
+
+func (g GameConfig) Proto() *pb.Config {
+	return &pb.Config{
+		SoftNodes:       int32(g.SoftNodes),
+		HardNodes:       int32(g.HardNodes),
+		Draw:            g.Draw,
+		DrawAfter:       int32(g.DrawAfter),
+		DrawMargin:      int32(g.DrawMargin),
+		DrawCount:       int32(g.DrawCount),
+		Win:             g.Win,
+		WinAfter:        int32(g.WinAfter),
+		WinMargin:       int32(g.WinMargin),
+		WinCount:        int32(g.WinCount),
+		OpeningDepth:    int32(g.OpeningDepth),
+		OpeningMargin:   int32(g.OpeningMargin),
+		FilterNoisy:     g.FilterNoisy,
+		FilterMate:      g.FilterMate,
+		FilterInCheck:   g.FilterInCheck,
+		SamplePerGame:   int32(g.SamplePerGame),
+		TbCorrect:       g.TBCorrect,
+		SamplePhase:     g.SamplePhase,
+		SampleOutcome:   g.SampleOutcome,
+		SampleImbalance: g.SampleImbalance,
+	}
 }

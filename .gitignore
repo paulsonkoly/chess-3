@@ -2,7 +2,5 @@ chess3*
 tools/tuner/*.epd
 tools/tuner/tuner
 tools/datagen/datagen
-tools/datagen/datagen.db
-tools/extract/extract
 tools/evalgen/eval/*
 tools/tuner/eval/*
