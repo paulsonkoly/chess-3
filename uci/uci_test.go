@@ -1,4 +1,4 @@
-package uci_test
+package uci
 
 import (
 	"bytes"
@@ -10,7 +10,6 @@ import (
 	"github.com/paulsonkoly/chess-3/move"
 	"github.com/paulsonkoly/chess-3/search"
 	"github.com/paulsonkoly/chess-3/transp"
-	"github.com/paulsonkoly/chess-3/uci"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -51,10 +50,10 @@ func TestUCI(t *testing.T) {
 
 	outputs := &bytes.Buffer{}
 	errors := &bytes.Buffer{}
-	d := uci.NewDriver(uci.WithInput(strings.NewReader(inputs)),
-		uci.WithOutput(outputs),
-		uci.WithError(errors),
-		uci.WithSearch(&MockSearch{}))
+	d := NewDriver(WithInput(strings.NewReader(inputs)),
+		WithOutput(outputs),
+		WithError(errors),
+		WithSearch(&MockSearch{}))
 
 	d.Run()
 
@@ -81,11 +80,11 @@ func TestIsReady(t *testing.T) {
 			errors := &bytes.Buffer{}
 			search := &MockSearch{}
 
-			d := uci.NewDriver(
-				uci.WithInput(strings.NewReader(tt.inputs)),
-				uci.WithOutput(outputs),
-				uci.WithError(errors),
-				uci.WithSearch(search),
+			d := NewDriver(
+				WithInput(strings.NewReader(tt.inputs)),
+				WithOutput(outputs),
+				WithError(errors),
+				WithSearch(search),
 			)
 
 			d.Run()
@@ -106,10 +105,10 @@ ucinewgame
 	errors := &bytes.Buffer{}
 	search := &MockSearch{}
 
-	d := uci.NewDriver(uci.WithInput(strings.NewReader(inputs)),
-		uci.WithOutput(outputs),
-		uci.WithError(errors),
-		uci.WithSearch(search))
+	d := NewDriver(WithInput(strings.NewReader(inputs)),
+		WithOutput(outputs),
+		WithError(errors),
+		WithSearch(search))
 
 	d.Run()
 
@@ -125,6 +124,7 @@ func TestHashSettings(t *testing.T) {
 		wantError string
 	}{
 		{"set hash to 16 Mb", "setoption name Hash value 16", 16 * transp.MegaBytes, ""},
+		{"weird case", "setoption name haSh value 16", 16 * transp.MegaBytes, ""},
 		{"dangling tokens", "setoption name Hash value 17 extra", 17 * transp.MegaBytes, ""},
 		{"arguments missing", "setoption name Hash", 0, "argument missing"},
 		{"hash at minimum", "setoption name Hash value 1", 1 * transp.MegaBytes, ""},
@@ -147,11 +147,11 @@ func TestHashSettings(t *testing.T) {
 
 			inputs := prelude + tt.inputs
 
-			d := uci.NewDriver(
-				uci.WithInput(strings.NewReader(inputs)),
-				uci.WithOutput(outputs),
-				uci.WithError(errors),
-				uci.WithSearch(search),
+			d := NewDriver(
+				WithInput(strings.NewReader(inputs)),
+				WithOutput(outputs),
+				WithError(errors),
+				WithSearch(search),
 			)
 
 			d.Run()
@@ -166,6 +166,50 @@ func TestHashSettings(t *testing.T) {
 	}
 }
 
+func TestPonderSettings(t *testing.T) {
+	tests := []struct {
+		name      string
+		inputs    string
+		want      bool
+		wantError string
+	}{
+		{"default false", "", false, ""},
+		{"set ponder true", "setoption name Ponder value True", true, ""},
+		{"weird case", "setoption name pOnDeR value tRue", true, ""},
+		{"missing argument", "setoption name", true, "argument missing"},
+		{"wrong argument", "setoption name Ponder value 1", false, "wrong argument"},
+		{"extra argument", "setoption name Ponder value true false", true, ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			outputs := &bytes.Buffer{}
+			errors := &bytes.Buffer{}
+			search := &MockSearch{}
+
+			prelude := "uci\n"
+
+			inputs := prelude + tt.inputs
+
+			d := NewDriver(
+				WithInput(strings.NewReader(inputs)),
+				WithOutput(outputs),
+				WithError(errors),
+				WithSearch(search),
+			)
+
+			d.Run()
+
+			if tt.wantError != "" {
+				assert.Contains(t, errors.String(), tt.wantError)
+			} else {
+				assert.Empty(t, errors)
+				assert.Equal(t, tt.want, d.ponder)
+			}
+		})
+	}
+}
+
 func TestInitialFen(t *testing.T) {
 	inputs := `uci
 
@@ -175,10 +219,10 @@ fen
 	outputs := &bytes.Buffer{}
 	errors := &bytes.Buffer{}
 
-	d := uci.NewDriver(uci.WithInput(strings.NewReader(inputs)),
-		uci.WithOutput(outputs),
-		uci.WithError(errors),
-		uci.WithSearch(&MockSearch{}))
+	d := NewDriver(WithInput(strings.NewReader(inputs)),
+		WithOutput(outputs),
+		WithError(errors),
+		WithSearch(&MockSearch{}))
 
 	d.Run()
 
@@ -196,10 +240,10 @@ fen
 	outputs := &bytes.Buffer{}
 	errors := &bytes.Buffer{}
 
-	d := uci.NewDriver(uci.WithInput(strings.NewReader(inputs)),
-		uci.WithOutput(outputs),
-		uci.WithError(errors),
-		uci.WithSearch(&MockSearch{}))
+	d := NewDriver(WithInput(strings.NewReader(inputs)),
+		WithOutput(outputs),
+		WithError(errors),
+		WithSearch(&MockSearch{}))
 
 	d.Run()
 
@@ -218,10 +262,10 @@ fen
 	outputs := &bytes.Buffer{}
 	errors := &bytes.Buffer{}
 
-	d := uci.NewDriver(uci.WithInput(strings.NewReader(inputs)),
-		uci.WithOutput(outputs),
-		uci.WithError(errors),
-		uci.WithSearch(&MockSearch{}))
+	d := NewDriver(WithInput(strings.NewReader(inputs)),
+		WithOutput(outputs),
+		WithError(errors),
+		WithSearch(&MockSearch{}))
 
 	d.Run()
 
@@ -252,11 +296,11 @@ func TestGoTime(t *testing.T) {
 
 			inputs := prelude + tt.inputs
 
-			d := uci.NewDriver(
-				uci.WithInput(strings.NewReader(inputs)),
-				uci.WithOutput(outputs),
-				uci.WithError(errors),
-				uci.WithSearch(search),
+			d := NewDriver(
+				WithInput(strings.NewReader(inputs)),
+				WithOutput(outputs),
+				WithError(errors),
+				WithSearch(search),
 			)
 
 			d.Run()
@@ -282,11 +326,11 @@ go depth 5
 
 	search := &MockSearch{}
 
-	d := uci.NewDriver(
-		uci.WithInput(strings.NewReader(inputs)),
-		uci.WithOutput(outputs),
-		uci.WithError(errors),
-		uci.WithSearch(search),
+	d := NewDriver(
+		WithInput(strings.NewReader(inputs)),
+		WithOutput(outputs),
+		WithError(errors),
+		WithSearch(search),
 	)
 
 	d.Run()
@@ -320,11 +364,11 @@ func TestDebug(t *testing.T) {
 
 			inputs := prelude + tt.inputs + prolog
 
-			d := uci.NewDriver(
-				uci.WithInput(strings.NewReader(inputs)),
-				uci.WithOutput(outputs),
-				uci.WithError(errors),
-				uci.WithSearch(search),
+			d := NewDriver(
+				WithInput(strings.NewReader(inputs)),
+				WithOutput(outputs),
+				WithError(errors),
+				WithSearch(search),
 			)
 
 			d.Run()

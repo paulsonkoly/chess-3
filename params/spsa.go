@@ -81,7 +81,7 @@ func OpenbenchInfo() string {
 
 func Set(name string, val int) error {
 	for _, t := range tunables {
-		if t.name == name {
+		if strings.EqualFold(t.name, name) {
 			if val < t.min || t.max < val {
 				return errors.New("out of bounds param")
 			}
