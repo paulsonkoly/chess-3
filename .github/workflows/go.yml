@@ -88,23 +88,12 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@v5
       with:
-        go-version: '1.26.0'
+        go-version: '1.27.0'
+
+    - name: Test
+      working-directory: tools/datagen2
+      run: go test ./...
 
     - name: Build
-      working-directory: tools/datagen
-      run: go build -o datagen
-
-  extract:
-    name: Extract
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-
-    - name: Set up Go
-      uses: actions/setup-go@v5
-      with:
-        go-version: '1.26.0'
-
-    - name: Build
-      working-directory: tools/extract
-      run: go build -o extract
+      working-directory: tools/datagen2
+      run: make datagen
