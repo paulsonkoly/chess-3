@@ -287,33 +287,37 @@ func (d *Driver) handleSetOption(args []string) {
 	if args[0] != "name" || args[2] != "value" {
 		return
 	}
-	switch args[1] {
 
-	case "Hash":
-		val, err := strconv.Atoi(args[3])
+	arg1 := strings.ToLower(args[1])
+	arg3 := strings.ToLower(args[3])
+
+	switch arg1 {
+
+	case "hash":
+		val, err := strconv.Atoi(arg3)
 		if err != nil || val < minimalHash || val > maximalHash {
 			return
 		}
 
 		d.search.ResizeTT(val * transp.MegaBytes)
 
-	case "Ponder":
-		switch args[3] {
-		case "true", "True": // TODO : is lower case needed?
+	case "ponder":
+		switch arg3 {
+		case "true":
 			d.ponder = true
-		case "false", "False":
+		case "false":
 			d.ponder = false
 
 		default:
-			fmt.Fprintf(d.err, "wrong argument %s", args[3])
+			fmt.Fprintf(d.err, "wrong argument %s", arg3)
 		}
 
 	default:
-		val, err := strconv.Atoi(args[3])
+		val, err := strconv.Atoi(arg3)
 		if err != nil {
 			return
 		}
-		if err := params.Set(args[1], val); err != nil {
+		if err := params.Set(arg1, val); err != nil {
 			fmt.Fprintln(d.err, err)
 		}
 	}
