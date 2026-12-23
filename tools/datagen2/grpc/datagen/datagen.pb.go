@@ -59,7 +59,7 @@ func (*OpeningKeyRequest) Descriptor() ([]byte, []int) {
 
 type OpeningKey struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Seed          int64                  `protobuf:"varint,1,opt,name=seed,proto3" json:"seed,omitempty"`
+	Seed          uint64                 `protobuf:"varint,1,opt,name=seed,proto3" json:"seed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -94,7 +94,7 @@ func (*OpeningKey) Descriptor() ([]byte, []int) {
 	return file_protos_datagen_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *OpeningKey) GetSeed() int64 {
+func (x *OpeningKey) GetSeed() uint64 {
 	if x != nil {
 		return x.Seed
 	}
@@ -505,7 +505,7 @@ const file_protos_datagen_proto_rawDesc = "" +
 	"\x11OpeningKeyRequest\" \n" +
 	"\n" +
 	"OpeningKey\x12\x12\n" +
-	"\x04seed\x18\x01 \x01(\x03R\x04seed\"\x0f\n" +
+	"\x04seed\x18\x01 \x01(\x04R\x04seed\"\x0f\n" +
 	"\rConfigRequest\"\x98\x05\n" +
 	"\x06Config\x12\x1d\n" +
 	"\n" +

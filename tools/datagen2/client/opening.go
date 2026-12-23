@@ -56,7 +56,6 @@ Retry:
 				goto Retry
 			}
 
-			// TODO key
 			move := &moves[og.rnd.IntN(len(moves))]
 			b.MakeMove(move.Move)
 			if b.InCheck(b.STM.Flip()) { // pseudo legality check
@@ -134,7 +133,6 @@ func (og *OpeningGen) playout(b *board.Board) bool {
 			return true
 		}
 
-		// TODO key
 		m := moves[og.rnd.IntN(len(moves))].Move
 		b.MakeMove(m)
 		if b.InCheck(b.STM.Flip()) { // pseudo legality check

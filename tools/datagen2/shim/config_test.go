@@ -58,7 +58,7 @@ func TestGameConfigProtoRoundTrip(t *testing.T) {
 // with the counters accumulating across batches.
 func TestClientServerConfig(t *testing.T) {
 	want := testGameConfig()
-	const seed = 42
+	const seed = uint64(42)
 
 	positionsIn := make(chan *shim.Positions)
 	bucketsOut := make(chan *shim.Buckets)
@@ -97,7 +97,7 @@ func TestClientServerConfig(t *testing.T) {
 
 	key, err := client.RequestOpeningKey(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, int64(seed), key)
+	assert.Equal(t, seed, key)
 
 	first := shim.Positions{Positions: []shim.Position{{BinIx: 1}, {BinIx: 1}, {BinIx: 2}}}
 	snap, err := client.SendPositions(ctx, first)

@@ -13,7 +13,7 @@ service Datagen {
 message OpeningKeyRequest {}
 
 message OpeningKey {
-  int64 seed = 1;
+  uint64 seed = 1;
 }
 
 message ConfigRequest {}

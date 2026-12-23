@@ -29,7 +29,7 @@ func (c *Client) Close() error {
 	return c.conn.Close()
 }
 
-func (c *Client) RequestOpeningKey(ctx context.Context) (int64, error) {
+func (c *Client) RequestOpeningKey(ctx context.Context) (uint64, error) {
 	gKey, err := c.grpc.RequestOpeningKey(ctx, &pb.OpeningKeyRequest{})
 	if err != nil {
 		return 0, err

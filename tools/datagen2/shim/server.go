@@ -13,7 +13,7 @@ import (
 
 type ServerConfig struct {
 	GameConfig  GameConfig
-	OpeningSeed int64
+	OpeningSeed uint64
 
 	Positions chan<- *Positions
 	Buckets   <-chan *Buckets
@@ -57,7 +57,7 @@ func (s *Server) Stop() {
 type datagenServer struct {
 	pb.UnimplementedDatagenServer
 	gameConfig  GameConfig
-	openingSeed int64
+	openingSeed uint64
 	positions   chan<- *Positions
 	buckets     <-chan *Buckets
 }

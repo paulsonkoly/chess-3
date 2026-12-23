@@ -174,8 +174,7 @@ func generators(ctx context.Context, client *shim.Client, ds sampling.Combined, 
 	wg := sync.WaitGroup{}
 
 	for range clientConfig.Threads {
-		// TODO if we need uint64, let's thread uint64 from the beginning
-		rnd := rand.New(rand.NewPCG(uint64(key), uint64(time.Now().Nanosecond())))
+		rnd := rand.New(rand.NewPCG(key, uint64(time.Now().Nanosecond())))
 		s := search.New(1 * transp.MegaBytes)
 		og := NewOpeningGen(&clientConfig, s, rnd, book)
 		gg := NewGameGen(s, &clientConfig, tb, ds)

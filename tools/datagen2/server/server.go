@@ -31,7 +31,7 @@ const (
 
 type ServerConfig struct {
 	config.Config
-	openingSeed int64
+	openingSeed uint64
 	epd         string
 	positions   int
 	slack       int
@@ -46,7 +46,7 @@ func Run(config *config.Config, args []string) int {
 	sFlags.StringVar(&serverConfig.epd, "epd", "", "epd file name for the final positions database")
 	sFlags.IntVar(&serverConfig.positions, "positions", 0, "stop after this many positions have been written, 0 disables")
 	sFlags.IntVar(&serverConfig.slack, "slack", 0, "accept while a bucket is at most this far above the least filled one, bounds the final imbalance at slack+1; 0 is the strict balance policy")
-	sFlags.Int64Var(
+	sFlags.Uint64Var(
 		&serverConfig.openingSeed,
 		"openingSeed",
 		0,
@@ -88,8 +88,8 @@ func Run(config *config.Config, args []string) int {
 	}
 
 	if serverConfig.openingSeed == 0 {
-		serverConfig.openingSeed = int64(time.Now().Nanosecond()) ^ time.Now().UnixMicro()
-		slog.Info("opening seed", slog.Int64("seed", serverConfig.openingSeed))
+		serverConfig.openingSeed = uint64(time.Now().UnixNano())
+		slog.Info("opening seed", slog.Uint64("seed", serverConfig.openingSeed))
 	}
 
 	if err := serverConfig.validate(); err != nil {
