@@ -19,7 +19,7 @@ func TestFENConversion(t *testing.T) {
 			name: "Initial Position",
 			fen:  "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1",
 		},
-		{ // TODO review these examples.
+		{
 			name: "empty board",
 			fen:  "8/8/8/8/8/8/8/8 w - - 0 1",
 		},
@@ -37,9 +37,8 @@ func TestFENConversion(t *testing.T) {
 		},
 		{
 			name: "Checkmate Position",
-			fen:  "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b - - 0 1",
+			fen:  "8/8/8/8/8/3k4/PPn5/KR6 w - - 0 1",
 		},
-		// review up to here
 		{
 			name: "en passant",
 			fen:  "r1bqkbnr/p1pppppp/n7/Pp6/8/8/1PPPPPPP/RNBQKBNR w - b6 0 1",
