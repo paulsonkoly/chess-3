@@ -6,7 +6,7 @@ import (
 	"github.com/paulsonkoly/chess-3/chess"
 )
 
-type Phase struct {}
+type Phase struct{}
 
 func (p Phase) Dim() int { return 78 / 18 }
 

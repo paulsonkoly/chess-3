@@ -8,7 +8,7 @@ import (
 
 var pieceValues = [...]int{0, 1, 3, 3, 5, 9}
 
-type Imbalance struct {}
+type Imbalance struct{}
 
 func (i Imbalance) Dim() int { return 2 }
 

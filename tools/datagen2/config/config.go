@@ -1,7 +1,7 @@
 package config
 
 type Config struct {
-	GrpcPort int
+	GrpcPort    int
 	MetricsPort int
-	Host string
+	Host        string
 }

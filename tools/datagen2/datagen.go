@@ -13,10 +13,10 @@ import (
 
 func main() {
 	// flags common between client and server
-	var(
-		help bool
+	var (
+		help     bool
 		logLevel int
-		conf config.Config
+		conf     config.Config
 	)
 	flag.BoolVar(&help, "h", false, "help")
 	flag.IntVar(&logLevel, "log", 0, "log level. Lower numbers enable more logs. see https://pkg.go.dev/log/slog#Level")

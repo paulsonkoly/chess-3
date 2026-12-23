@@ -58,7 +58,7 @@ func Run(config *config.Config, args []string) int {
 
 	sFlags.BoolVar(&serverConfig.Draw, "draw", true, "enable draw adjudication")
 	sFlags.IntVar(&serverConfig.DrawAfter, "drawAfter", 40, "enables draw adjudication after this many moves")
-	sFlags.IntVar(&serverConfig.DrawMargin, "drawMargin", 20, "position considered draw with this margin in adjudication (cp)")
+	sFlags.IntVar(&serverConfig.DrawMargin, "drawMargin", 50, "position considered draw with this margin in adjudication (cp)")
 	sFlags.IntVar(&serverConfig.DrawCount, "drawCount", 4, "number of positions drawn back to back for adjudication")
 
 	sFlags.BoolVar(&serverConfig.Win, "win", true, "enable win adjudication")
