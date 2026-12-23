@@ -6,6 +6,22 @@ Plays games on the clients and collects them in an EPD file on the server. Posit
 
 > [!HINT] Normal plays starve the endgame phase sampler, to mitigate start at least one client with an endgame opening book.
 
+## common
+
+```
+datagen [datagen flags...] [client|server] [command flags]
+Usage of datagen:
+  -grpcPort int
+    	port for GRPC (default 9001)
+  -h	help
+  -log int
+    	log level. Lower numbers enable more logs. see https://pkg.go.dev/log/slog#Level
+  -metricsHost string
+    	host to bind the metrics endpoint to (default "0.0.0.0")
+  -metricsPort int
+    	port for prometheus metrics endpoint (0 disables) (default 9111)
+```
+
 ## server
 
 ```
@@ -26,6 +42,8 @@ Usage of server:
     	omit positions with a mate score from the output (default true)
   -filterNoisy
     	omit noisy positions (captures, promotions) from the output (default true)
+  -grpcHost string
+    	grpc address to bind (default "0.0.0.0")
   -hardNodes int
     	hard node count for search (default 8000000)
   -openingDepth int
@@ -63,12 +81,13 @@ Usage of server:
 ## Client
 
 ```
-
 Usage of client:
+  -grpcHost string
+    	grpc host to dial
   -openingBook string
     	path to an epd opening book of endgame positions, empty disables; every thread starts every game from a book position
   -tbPath string
     	path to the syzygy tablebase directory for WDL correction, empty to disable
   -threads int
-    	Number of working threads. 0 is num cpus. (default 0)
+    	number of working threads, 0 is num cpus
 ```

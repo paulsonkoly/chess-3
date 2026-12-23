@@ -6,6 +6,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
+var registry = prometheus.NewRegistry()
+
 var (
 	positionsReceived = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "server_positions_received_total",
@@ -29,7 +31,7 @@ var (
 )
 
 func init() {
-	prometheus.MustRegister(positionsReceived, positionsWritten, bucketPositions, bucketReceived)
+	registry.MustRegister(positionsReceived, positionsWritten, bucketPositions, bucketReceived)
 }
 
 func bucketGauge(bin int) prometheus.Gauge {

@@ -4,6 +4,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
+var registry = prometheus.NewRegistry()
+
 var (
 	gamesTotal = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "client_games_total",
@@ -28,5 +30,5 @@ var (
 )
 
 func init() {
-	prometheus.MustRegister(gamesTotal, positionsFiltered, positionsPushed)
+	registry.MustRegister(gamesTotal, positionsFiltered, positionsPushed)
 }
