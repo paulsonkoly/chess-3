@@ -5,8 +5,8 @@ import (
 
 	"github.com/paulsonkoly/chess-3/board"
 	"github.com/paulsonkoly/chess-3/chess"
-	"github.com/paulsonkoly/chess-3/tools/datagen2/sampling"
-	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
+	"github.com/paulsonkoly/chess-3/tools/datagen/sampling"
+	"github.com/paulsonkoly/chess-3/tools/datagen/shim"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

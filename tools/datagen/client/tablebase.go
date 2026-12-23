@@ -7,7 +7,7 @@ import (
 
 	"github.com/paulsonkoly/chess-3/board"
 	"github.com/paulsonkoly/chess-3/chess"
-	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
+	"github.com/paulsonkoly/chess-3/tools/datagen/shim"
 )
 
 // #cgo CFLAGS: -std=c99 -I${SRCDIR}/fathom/src

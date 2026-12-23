@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/paulsonkoly/chess-3/chess"
-	"github.com/paulsonkoly/chess-3/tools/datagen2/client"
-	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
+	"github.com/paulsonkoly/chess-3/tools/datagen/client"
+	"github.com/paulsonkoly/chess-3/tools/datagen/shim"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

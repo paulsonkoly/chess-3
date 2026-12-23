@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/paulsonkoly/chess-3/search"
-	"github.com/paulsonkoly/chess-3/tools/datagen2/sampling"
+	"github.com/paulsonkoly/chess-3/tools/datagen/sampling"
 	"github.com/paulsonkoly/chess-3/transp"
 )
 

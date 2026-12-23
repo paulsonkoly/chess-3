@@ -2,34 +2,52 @@ package shim
 
 import (
 	"context"
+	"errors"
 	"net"
 
-	"github.com/paulsonkoly/chess-3/board"
-	"github.com/paulsonkoly/chess-3/chess"
-	"github.com/paulsonkoly/chess-3/move"
 	pb "github.com/paulsonkoly/chess-3/tools/datagen/grpc/datagen"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
+
+type ServerConfig struct {
+	GameConfig  GameConfig
+	OpeningSeed uint64
+
+	Positions chan<- *Positions
+	Buckets   <-chan *Buckets
+}
 
 type Server struct {
 	grpc    *grpc.Server
 	datagen datagenServer
 }
 
-func NewServer(config *Config, openings <-chan *board.Board, games chan<- Game) *Server {
-	var opts []grpc.ServerOption
-	grpcServer := grpc.NewServer(opts...)
+func NewServer(cfg ServerConfig) *Server {
+	grpcServer := grpc.NewServer()
 	s := datagenServer{
-		config:   config,
-		openings: openings,
-		games:    games,
+		gameConfig:  cfg.GameConfig,
+		openingSeed: cfg.OpeningSeed,
+		positions:   cfg.Positions,
+		buckets:     cfg.Buckets,
 	}
 	pb.RegisterDatagenServer(grpcServer, s)
 	return &Server{datagen: s, grpc: grpcServer}
 }
 
 func (s *Server) Serve(lis net.Listener) error {
-	return s.grpc.Serve(lis)
+	if err := s.grpc.Serve(lis); err != nil {
+		if errors.Is(err, grpc.ErrServerStopped) {
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
+func (s *Server) GracefulStop() {
+	s.grpc.GracefulStop()
 }
 
 func (s *Server) Stop() {
@@ -37,49 +55,34 @@ func (s *Server) Stop() {
 }
 
 type datagenServer struct {
-	config   *Config
-	openings <-chan *board.Board
-	games    chan<- Game
 	pb.UnimplementedDatagenServer
+	gameConfig  GameConfig
+	openingSeed uint64
+	positions   chan<- *Positions
+	buckets     <-chan *Buckets
 }
 
-func (d datagenServer) RequestConfig(_ context.Context, _ *pb.ConfigRequest) (*pb.Config, error) {
-	return &pb.Config{
-		SoftNodes:  int64(d.config.SoftNodes),
-		HardNodes:  int64(d.config.HardNodes),
-		Draw:       d.config.Draw,
-		DrawAfter:  int32(d.config.DrawAfter),
-		DrawMargin: int32(d.config.DrawMargin),
-		DrawCount:  int32(d.config.DrawCount),
-		Win:        d.config.Win,
-		WinAfter:   int32(d.config.WinAfter),
-		WinMargin:  int32(d.config.WinMargin),
-		WinCount:   int32(d.config.WinCount),
-	}, nil
+func (s datagenServer) GetConfig(context.Context, *pb.ConfigRequest) (*pb.Config, error) {
+	return s.gameConfig.Proto(), nil
 }
 
-func (d datagenServer) RequestOpening(_ context.Context, _ *pb.OpeningRequest) (*pb.Opening, error) {
-	b, ok := <-d.openings
-	var fen string
-	if ok {
-		fen = b.FEN()
-	}
-	return &pb.Opening{Fen: fen}, nil
+func (s datagenServer) RequestOpeningKey(context.Context, *pb.OpeningKeyRequest) (*pb.OpeningKey, error) {
+	return &pb.OpeningKey{Seed: s.openingSeed}, nil
 }
 
-func (d datagenServer) RegisterGame(_ context.Context, gGame *pb.Game) (*pb.GameAck, error) {
-	positions := make([]Position, 0, len(gGame.Positions))
+func (s datagenServer) SendPositions(ctx context.Context, req *pb.Positions) (*pb.Buckets, error) {
+	positions := PositionsFromProto(req)
 
-	for _, position := range gGame.Positions {
-		positions = append(positions,
-			Position{FEN: position.Fen, BM: move.Move(position.BestMove), Score: chess.Score(position.Score)})
+	select {
+	case s.positions <- positions:
+	case <-ctx.Done():
+		return nil, status.Error(codes.Canceled, "client gone")
 	}
 
-	game := Game{
-		WDL:       WDL(gGame.Wdl),
-		Positions: positions,
+	select {
+	case buckets := <-s.buckets:
+		return buckets.Proto(), nil
+	case <-ctx.Done():
+		return nil, status.Error(codes.Canceled, "client gone")
 	}
-
-	d.games <- game
-	return &pb.GameAck{}, nil
 }

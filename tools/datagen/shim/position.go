@@ -3,7 +3,7 @@ package shim
 import (
 	"github.com/paulsonkoly/chess-3/chess"
 	"github.com/paulsonkoly/chess-3/move"
-	pb "github.com/paulsonkoly/chess-3/tools/datagen2/grpc/datagen"
+	pb "github.com/paulsonkoly/chess-3/tools/datagen/grpc/datagen"
 )
 
 type Positions struct {

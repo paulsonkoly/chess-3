@@ -1,7 +1,7 @@
 package shim
 
 import (
-	pb "github.com/paulsonkoly/chess-3/tools/datagen2/grpc/datagen"
+	pb "github.com/paulsonkoly/chess-3/tools/datagen/grpc/datagen"
 )
 
 type Buckets struct {

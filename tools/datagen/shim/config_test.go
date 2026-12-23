@@ -5,7 +5,7 @@ import (
 	"net"
 	"testing"
 
-	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
+	"github.com/paulsonkoly/chess-3/tools/datagen/shim"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

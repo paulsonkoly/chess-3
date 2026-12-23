@@ -12,7 +12,7 @@ import (
 	"github.com/paulsonkoly/chess-3/move"
 	"github.com/paulsonkoly/chess-3/movegen"
 	"github.com/paulsonkoly/chess-3/search"
-	"github.com/paulsonkoly/chess-3/tools/datagen2/client"
+	"github.com/paulsonkoly/chess-3/tools/datagen/client"
 	"github.com/paulsonkoly/chess-3/transp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

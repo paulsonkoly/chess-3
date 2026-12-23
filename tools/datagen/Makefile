@@ -1,16 +1,15 @@
-GOSRC=$(shell find . -name '*.go')
+EXE := datagen
 
-datagen: $(GOSRC)
-	go build -o $@
+all: datagen
 
-DB ?= "datagen.db"
+.PHONY: datagen
+datagen:
+	go build -o $(EXE) .
 
-.PHONY: database
-database:
-	rm -f $(DB)
-	sqlite3 $(DB) < sql/create_db.sql
+.PHONY: clean
+clean:
+	rm -f $(EXE)
 
 .PHONY: grpc
 grpc: protos/datagen.proto
 	protoc --go_out=. --go-grpc_out=. $<
-

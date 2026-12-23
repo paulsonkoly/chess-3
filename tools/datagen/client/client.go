@@ -1,34 +1,66 @@
 package client
 
 import (
+	"context"
+	"errors"
 	"flag"
 	"fmt"
-	"os"
+	"log/slog"
+	"math/rand/v2"
+	"net"
+	"net/http"
+	"os/signal"
 	"runtime"
 	"sync"
+	"syscall"
+	"time"
 
-	"github.com/paulsonkoly/chess-3/chess"
-	"github.com/paulsonkoly/chess-3/move"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+
 	"github.com/paulsonkoly/chess-3/search"
+	"github.com/paulsonkoly/chess-3/tools/datagen/app"
+	"github.com/paulsonkoly/chess-3/tools/datagen/config"
+	"github.com/paulsonkoly/chess-3/tools/datagen/sampling"
 	"github.com/paulsonkoly/chess-3/tools/datagen/shim"
 	"github.com/paulsonkoly/chess-3/transp"
 )
 
-const gameLength = 128
+const (
+	// BatchMaxPositions controls the maximal number of positions batched together to send to the server.
+	BatchMaxPositions = 200
+	// BatchCollectDurationMs is the maximal duration of batch collection in milliseconds.
+	BatchCollectDurationMs = 300
+	// PositionQueueDepth is the queue depth of the channel between game generators and batch collector.
+	PositionQueueDepth = 1000
+)
 
-func Run(args []string) {
-	var host string
-	var port int
-	var numThreads int
+type ClientConfig struct {
+	Threads     int
+	TBPath      string
+	OpeningBook string
 
+	shim.GameConfig
+}
+
+var clientConfig ClientConfig
+
+func Run(config *config.Config, args []string) int {
 	cFlags := flag.NewFlagSet("client", flag.ExitOnError)
-	cFlags.StringVar(&host, "host", "localhost", "host to connect to")
-	cFlags.IntVar(&port, "port", 9001, "port to connect to")
-	cFlags.IntVar(&numThreads, "threads", runtime.NumCPU(), "number of worker threads")
+	cFlags.IntVar(
+		&clientConfig.Threads,
+		"threads",
+		runtime.NumCPU(),
+		"Number of working threads. 0 is num cpus.")
+
+	cFlags.StringVar(&clientConfig.TBPath, "tbPath", "", "path to the syzygy tablebase directory for WDL correction, empty to disable")
+	cFlags.StringVar(&clientConfig.OpeningBook, "openingBook", "", "path to an epd opening book of endgame positions, empty disables; every thread starts every game from a book position")
 
 	cFlags.Parse(args)
 
-	client, err := shim.NewClient(host, port)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	client, err := shim.NewClient(config.Host, config.GrpcPort)
 	if err != nil {
 		panic(err)
 	}
@@ -38,158 +70,178 @@ func Run(args []string) {
 		}
 	}()
 
-	config, err := client.RequestConfig()
+	gameConfig, err := client.GetConfig(ctx)
 	if err != nil {
 		panic(err)
+	}
+	clientConfig.GameConfig = gameConfig
+
+	if clientConfig.TBCorrect && clientConfig.TBPath == "" {
+		panic(fmt.Errorf("server wants tablebase correction but the client was not given a tbPath"))
+	}
+
+	if clientConfig.TBPath != "" && !clientConfig.TBCorrect {
+		slog.Warn("tbPath given but the server did not ask for tablebase correction, ignoring it")
+	}
+
+	var book *Book
+	if clientConfig.OpeningBook != "" {
+		book, err = LoadBook(clientConfig.OpeningBook)
+		if err != nil {
+			panic(fmt.Errorf("opening book: %w", err))
+		}
+	}
+
+	ds := make([]sampling.Discretiser, 0)
+
+	if clientConfig.SampleImbalance {
+		ds = append(ds, sampling.Imbalance{})
+	}
+	if clientConfig.SamplePhase {
+		ds = append(ds, sampling.Phase{})
+	}
+	if clientConfig.SampleOutcome {
+		ds = append(ds, sampling.Outcome{})
+	}
+
+	combined := sampling.NewCombined(ds...)
+	buckets = Buckets{counters: make([]int, combined.Dim())}
+
+	if config.MetricsPort != 0 {
+		metricsLis, err := net.Listen("tcp", fmt.Sprintf("%s:%d", config.Host, config.MetricsPort))
+		if err != nil {
+			panic(err)
+		}
+
+		go func() {
+			if err := http.Serve(metricsLis, promhttp.Handler()); err != nil && !errors.Is(err, net.ErrClosed) {
+				slog.Error("client metrics serve failed", "error", err)
+			}
+		}()
+
+		go func() {
+			<-ctx.Done()
+			metricsLis.Close()
+		}()
 	}
 
 	wg := sync.WaitGroup{}
 
-	for range numThreads {
+	positions := make(chan shim.Position, PositionQueueDepth)
+
+	failed := false
+
+	wg.Go(func() {
+		if err := generators(ctx, client, combined, book, positions); err != nil {
+			slog.Error("generator failed", "error", err)
+			stop()
+			failed = true
+		}
+	})
+
+	wg.Go(func() {
+		if err := batchCollector(ctx, client, positions); err != nil {
+			slog.Error("batch collector failed", "error", err)
+			stop()
+			failed = true
+		}
+	})
+
+	wg.Wait()
+
+	if failed {
+		return app.ExitFailure
+	}
+
+	return 0
+}
+
+func generators(ctx context.Context, client *shim.Client, ds sampling.Combined, book *Book, output chan<- shim.Position) error {
+	key, err := client.RequestOpeningKey(ctx)
+	if err != nil {
+		return err
+	}
+
+	var tb *Tablebase
+	if clientConfig.TBCorrect {
+		tb, err = NewTablebase(clientConfig.TBPath)
+		if err != nil {
+			return err
+		}
+		defer tb.Close()
+	}
+
+	wg := sync.WaitGroup{}
+
+	for range clientConfig.Threads {
+		rnd := rand.New(rand.NewPCG(key, uint64(time.Now().Nanosecond())))
+		s := search.New(1 * transp.MegaBytes)
+		og := NewOpeningGen(&clientConfig, s, rnd, book)
+		gg := NewGameGen(s, &clientConfig, tb, ds)
+
 		wg.Go(func() {
-			generate := NewGenerator()
-			generate.Games(config, client)
+			for {
+				opening := og.Opening(ctx)
+				if opening == nil {
+					return
+				}
+
+				positions := gg.Game(ctx, opening)
+				if positions == nil {
+					return
+				}
+
+				gamesTotal.Inc()
+
+				if clientConfig.SamplePerGame > 0 {
+					positions = selectPositions(positions, buckets.Snapshot(), clientConfig.SamplePerGame, rnd)
+				}
+
+				for _, position := range positions {
+					select {
+					case output <- position:
+					case <-ctx.Done():
+						return
+					}
+				}
+			}
 		})
 	}
 
 	wg.Wait()
+
+	return nil
 }
 
-type Generator struct {
-	search    *search.Search
-	moveStore *move.Store
-}
+func batchCollector(ctx context.Context, client *shim.Client, input <-chan shim.Position) error {
+	positions := shim.Positions{Positions: make([]shim.Position, 0)}
 
-func NewGenerator() Generator {
-	s := search.New(1 * transp.MegaBytes)
-	ms := move.NewStore()
-
-	return Generator{search: s, moveStore: ms}
-}
-
-func (g Generator) Games(config shim.Config, client shim.Client) {
-	errCnt := 0
 	for {
-		ok, err := g.Game(config, client)
-		if !ok {
-			return
+		positions.Positions = positions.Positions[:0]
+		for len(positions.Positions) <= BatchMaxPositions {
+			select {
+
+			case position := <-input:
+				positions.Positions = append(positions.Positions, position)
+
+			case <-time.After(BatchCollectDurationMs * time.Millisecond):
+				goto End
+
+			case <-ctx.Done():
+				return nil
+			}
 		}
+	End:
+
+		snap, err := client.SendPositions(ctx, positions)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			errCnt++
-			if errCnt > 3 {
-				fmt.Fprintln(os.Stderr, "max retries exceeded, giving up")
-				return
-			}
-		}
-	}
-}
-
-func (g Generator) Game(config shim.Config, client shim.Client) (ok bool, err error) {
-	g.search.Clear()
-
-	b, err := client.RequestOpening()
-	if err != nil {
-		return true, err
-	}
-	if b == nil {
-		return false, nil
-	}
-
-	positions := make([]shim.Position, 0, gameLength)
-	drawCounter := 0
-	winCounter := 0
-	winSign := chess.Score(1)
-	var score chess.Score
-
-	for moveCounter := 0; ; moveCounter++ {
-		var bm move.Move
-		score, bm, _ = g.search.Go(b,
-			search.WithSoftNodes(config.SoftNodes),
-			search.WithNodes(config.HardNodes),
-			search.WithOutput(nil))
-
-		positions = append(positions, shim.Position{FEN: b.FEN(), BM: bm, Score: score})
-
-		if bm == 0 {
-			break
+			return err
 		}
 
-		if config.Draw && moveCounter >= config.DrawAfter && Range(config.DrawMargin).Contains(score) {
-			drawCounter++
-		} else {
-			drawCounter = 0
+		if err := buckets.Update(snap); err != nil {
+			return err
 		}
 
-		if drawCounter >= config.DrawCount {
-			break
-		}
-
-		if config.Win && moveCounter >= config.WinAfter {
-			if winCounter == 0 {
-				// determine the side winning on the first detection
-				switch {
-				case Range(config.WinMargin).IsHigherThan(score):
-					winCounter++
-				case Range(config.WinMargin).IsLowerThan(score):
-					winCounter++
-					winSign = -1
-				}
-			} else {
-				if Range(config.WinMargin).IsLowerThan(winSign * score) {
-					winCounter++
-					winSign *= -1
-				} else {
-					winCounter = 0
-					winSign = 1
-				}
-			}
-		}
-
-		if winCounter >= config.WinCount {
-			break
-		}
-
-		b.MakeMove(bm)
+		positionsPushed.Add(float64(len(positions.Positions)))
 	}
-
-	// determine the WDL result
-	// conver score to white's perspective
-	if b.STM == chess.Black {
-		score = -score
-	}
-
-	var wdl shim.WDL
-	switch {
-	case Range(config.DrawMargin).Contains(score):
-		wdl = shim.Draw
-
-	case Range(config.WinMargin).IsLowerThan(score):
-		wdl = shim.WhiteWins
-
-	case Range(config.WinMargin).IsHigherThan(score):
-		wdl = shim.BlackWins
-
-	default:
-		panic(fmt.Sprintf("cannot determine game outcome %d", score))
-	}
-
-	if err := client.RegisterGame(&shim.Game{Positions: positions, WDL: wdl}); err != nil {
-		return true, err
-	}
-	return true, nil
-}
-
-type Range int
-
-func (r Range) Contains(s chess.Score) bool {
-	return chess.Score(-r) <= s && s <= chess.Score(r)
-}
-
-func (r Range) IsLowerThan(s chess.Score) bool {
-	return chess.Score(r) < s
-}
-
-func (r Range) IsHigherThan(s chess.Score) bool {
-	return s < chess.Score(-r)
 }

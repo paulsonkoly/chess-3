@@ -1,262 +1,359 @@
 package server
 
 import (
-	"database/sql"
+	"bufio"
+	"context"
+	"errors"
 	"flag"
 	"fmt"
-	"math/rand/v2"
+	"io"
+	"log/slog"
 	"net"
+	"net/http"
 	"os"
-	"sync"
+	"os/signal"
+	"slices"
+	"syscall"
 	"time"
 
-	progress "github.com/schollz/progressbar/v3"
-	_ "modernc.org/sqlite"
-
+	"github.com/paulsonkoly/chess-3/tools/datagen/app"
+	"github.com/paulsonkoly/chess-3/tools/datagen/config"
+	"github.com/paulsonkoly/chess-3/tools/datagen/sampling"
 	"github.com/paulsonkoly/chess-3/tools/datagen/shim"
-
-	"github.com/paulsonkoly/chess-3/board"
-	"github.com/paulsonkoly/chess-3/chess"
-	"github.com/paulsonkoly/chess-3/move"
-	"github.com/paulsonkoly/chess-3/movegen"
-	"github.com/paulsonkoly/chess-3/search"
-	"github.com/paulsonkoly/chess-3/transp"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"golang.org/x/sync/errgroup"
 )
 
 const (
-	OpeningQueueDepth = 32 // OpeningQueueDepth is the depth of openings buffered channel.
-	GameQueueDepth    = 16
+	positionsQueueDepth = 16
+	bucketsQueueDepth   = 16
 )
 
 type ServerConfig struct {
-	softNodes     int    // softNodes is the search soft node count.
-	hardNodes     int    // hardNodes is the search hard node count.
-	gameCount     int    // gameCount is number of games to generate.
-	dbFile        string // dbFile is the file name for the output database.
-	openingDepth  int    // openingDepth is the number of random opening moves.
-	openingMargin int    // openingMargin is the score margin the openings exit score has to be limited by.
+	config.Config
+	openingSeed uint64
+	epd         string
+	positions   int
+	slack       int
+
+	shim.GameConfig
 }
 
 var serverConfig ServerConfig
 
-func Run(args []string) {
-	var config shim.Config
-
-	var host string // host is the host name server is listening on.
-	var port int    // port is the bound port number for the server to listen on.
-
+func Run(config *config.Config, args []string) int {
 	sFlags := flag.NewFlagSet("server", flag.ExitOnError)
-	sFlags.IntVar(&serverConfig.gameCount, "gameCount", 1_000_000, "number of games to generate")
-	sFlags.StringVar(&serverConfig.dbFile, "dbFile", "datagen.db", "file name for the database")
-	sFlags.StringVar(&host, "host", "localhost", "host to listen on")
-	sFlags.IntVar(&port, "port", 9001, "port to listen on")
-	sFlags.IntVar(&serverConfig.openingDepth, "openingDepth", 8, "number of random generated opening moves")
-	sFlags.IntVar(&serverConfig.openingMargin, "openingMargin", 300, "margin for what's considered to be balanced opening, -1 to disable (cp)")
+	sFlags.StringVar(&serverConfig.epd, "epd", "", "epd file name for the final positions database")
+	sFlags.IntVar(&serverConfig.positions, "positions", 0, "stop after this many positions have been written, 0 disables")
+	sFlags.IntVar(&serverConfig.slack, "slack", 0, "accept while a bucket is at most this far above the least filled one, bounds the final imbalance at slack+1; 0 is the strict balance policy")
+	sFlags.Uint64Var(
+		&serverConfig.openingSeed,
+		"openingSeed",
+		0,
+		"random seed used for generating openings. Default 0 is a current time based seed.",
+	)
 
-	sFlags.IntVar(&config.SoftNodes, "softNodes", 15_000, "soft node count for search")
-	sFlags.IntVar(&config.HardNodes, "hardNodes", 8_000_000, "hard node count for search")
-	sFlags.BoolVar(&config.Draw, "draw", true, "enable draw adjudication")
-	sFlags.IntVar(&config.DrawAfter, "drawAfter", 40, "enables draw adjudication after this many moves")
-	sFlags.IntVar(&config.DrawMargin, "drawMargin", 20, "position considered draw with this margin in adjudication (cp)")
-	sFlags.IntVar(&config.DrawCount, "drawCount", 4, "number of positions drawn back to back for adjudication")
-	sFlags.BoolVar(&config.Win, "win", true, "enable win adjudication")
-	sFlags.IntVar(&config.WinAfter, "winAfter", 40, "enables win adjudication after this many moves")
-	sFlags.IntVar(&config.WinMargin, "winMargin", 600, "positions considered win with this margin in adjudication (cp)")
-	sFlags.IntVar(&config.WinCount, "winCount", 4, "number of positions won back to back for adjudication")
+	sFlags.IntVar(&serverConfig.SoftNodes, "softNodes", 15_000, "soft node count for search")
+	sFlags.IntVar(&serverConfig.HardNodes, "hardNodes", 8_000_000, "hard node count for search")
+
+	sFlags.BoolVar(&serverConfig.Draw, "draw", true, "enable draw adjudication")
+	sFlags.IntVar(&serverConfig.DrawAfter, "drawAfter", 40, "enables draw adjudication after this many moves")
+	sFlags.IntVar(&serverConfig.DrawMargin, "drawMargin", 50, "position considered draw with this margin in adjudication (cp)")
+	sFlags.IntVar(&serverConfig.DrawCount, "drawCount", 4, "number of positions drawn back to back for adjudication")
+
+	sFlags.BoolVar(&serverConfig.Win, "win", true, "enable win adjudication")
+	sFlags.IntVar(&serverConfig.WinAfter, "winAfter", 40, "enables win adjudication after this many moves")
+	sFlags.IntVar(&serverConfig.WinMargin, "winMargin", 600, "positions considered win with this margin in adjudication (cp)")
+	sFlags.IntVar(&serverConfig.WinCount, "winCount", 4, "number of positions won back to back for adjudication")
+
+	sFlags.IntVar(&serverConfig.OpeningDepth, "openingDepth", 8, "number of random generated opening moves")
+	sFlags.IntVar(&serverConfig.OpeningMargin, "openingMargin", -1, "margin for what's considered to be balanced opening, -1 to disable (cp)")
+
+	sFlags.BoolVar(&serverConfig.FilterNoisy, "filterNoisy", true, "omit noisy positions (captures, promotions) from the output")
+	sFlags.BoolVar(&serverConfig.FilterMate, "filterMate", true, "omit positions with a mate score from the output")
+	sFlags.BoolVar(&serverConfig.FilterInCheck, "filterInCheck", true, "omit positions where the side to move is in check from the output")
+
+	sFlags.IntVar(&serverConfig.SamplePerGame, "samplePerGame", 15, "sample this many positions per game, 0 disables")
+
+	sFlags.BoolVar(&serverConfig.TBCorrect, "tbCorrect", false, "correct WDL labels with the syzygy tablebase, clients must be given tbPath")
+
+	sFlags.BoolVar(&serverConfig.SamplePhase, "samplePhase", true, "sample positions for game phase")
+	sFlags.BoolVar(&serverConfig.SampleOutcome, "sampleOutcome", true, "sample positions for outcome")
+	sFlags.BoolVar(&serverConfig.SampleImbalance, "sampleImbalance", false, "sample positions for material imbalance")
 
 	sFlags.Parse(args)
 
-	if serverConfig.openingMargin < -1 {
-		fmt.Fprintf(os.Stderr, "invalid opening margin %d\n", serverConfig.openingMargin)
-		os.Exit(1)
+	if serverConfig.epd == "" {
+		panic(fmt.Errorf("no epd file given"))
 	}
 
-	serverConfig.softNodes = config.SoftNodes
-	serverConfig.hardNodes = config.HardNodes
+	if serverConfig.openingSeed == 0 {
+		serverConfig.openingSeed = uint64(time.Now().UnixNano())
+		slog.Info("opening seed", slog.Uint64("seed", serverConfig.openingSeed))
+	}
 
-	openings := make(chan *board.Board, OpeningQueueDepth)
-	games := make(chan shim.Game, GameQueueDepth)
-	finished := make(chan struct{})
+	if err := serverConfig.validate(); err != nil {
+		slog.Error("invalid server configuration", "error", err)
+		return app.ExitFailure
+	}
 
-	wg := sync.WaitGroup{}
+	serverConfig.Config = *config
 
-	wg.Go(func() {
-		defer close(openings)
-		generateOpenings(openings, finished)
-	})
+	ctx := context.Background()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	ctx, sigCleanup := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+	defer sigCleanup()
 
-	wg.Go(func() {
-		writer(games, finished)
-	})
+	ds := make([]sampling.Discretiser, 0)
 
-	lis, err := net.Listen("tcp", fmt.Sprintf("%s:%d", host, port))
+	if serverConfig.SampleImbalance {
+		ds = append(ds, sampling.Imbalance{})
+	}
+	if serverConfig.SamplePhase {
+		ds = append(ds, sampling.Phase{})
+	}
+	if serverConfig.SampleOutcome {
+		ds = append(ds, sampling.Outcome{})
+	}
+
+	combined := sampling.NewCombined(ds...)
+	counters := make([]int, combined.Dim())
+
+	positionsIn := make(chan *shim.Positions, positionsQueueDepth)
+	bucketsOut := make(chan *shim.Buckets, bucketsQueueDepth)
+
+	out, err := os.Create(serverConfig.epd)
 	if err != nil {
-		panic(err)
+		slog.Error("failed to create epd file", "file", serverConfig.epd, "error", err)
+		return app.ExitFailure
 	}
-
-	srv := shim.NewServer(&config, openings, games)
-	go func() {
-		if err := srv.Serve(lis); err != nil {
-			panic(err)
+	defer func() {
+		if err := out.Close(); err != nil {
+			slog.Error("failed to close epd file", "file", serverConfig.epd, "error", err)
 		}
 	}()
 
-	wg.Wait()
+	eg := errgroup.Group{}
+	shutdown := make(chan struct{})
 
-	srv.Stop()
+	eg.Go(func() error {
+		defer close(shutdown)
+		err := epdWriter(ctx, out, counters, serverConfig.positions, serverConfig.slack, positionsIn, bucketsOut)
+		// the writer owns the stop conditions: target reached or a write
+		// failure stops the rest of the server, not just the writer
+		cancel()
+		if err != nil && !errors.Is(err, context.Canceled) {
+			return fmt.Errorf("epd writer: %w", err)
+		}
+		return nil
+	})
 
-	// if we are here, the writer has written all the games it wanted to write,
-	// there might be games in the channel, but we don't need them.
-	close(games)
+	if config.MetricsPort != 0 {
+		metricsLis, err := net.Listen("tcp", fmt.Sprintf("%s:%d", config.Host, config.MetricsPort))
+		if err != nil {
+			slog.Error("failed to bind metrics port", "host", config.Host, "port", config.MetricsPort, "error", err)
+			return app.ExitFailure
+		}
+		metricsSrv := &http.Server{
+			Handler:           promhttp.Handler(),
+			ReadHeaderTimeout: 5 * time.Second,
+			ReadTimeout:       5 * time.Second,
+		}
+
+		eg.Go(func() error {
+			if err := metricsSrv.Serve(metricsLis); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				cancel()
+				return fmt.Errorf("metrics serve: %w", err)
+			}
+			return nil
+		})
+
+		eg.Go(func() error {
+			<-ctx.Done()
+
+			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer shutdownCancel()
+
+			if err := metricsSrv.Shutdown(shutdownCtx); err != nil {
+				metricsSrv.Close()
+				return fmt.Errorf("metrics shutdown: %w", err)
+			}
+			return nil
+		})
+	}
+
+	grpcLis, err := net.Listen("tcp", fmt.Sprintf("%s:%d", config.Host, config.GrpcPort))
+	if err != nil {
+		slog.Error("failed to bind grpc port", "host", config.Host, "port", config.GrpcPort, "error", err)
+		return app.ExitFailure
+	}
+
+	srv := shim.NewServer(shim.ServerConfig{
+		GameConfig:  serverConfig.GameConfig,
+		OpeningSeed: serverConfig.openingSeed,
+		Positions:   positionsIn,
+		Buckets:     bucketsOut,
+	})
+
+	eg.Go(func() error {
+		defer cancel()
+		if err := srv.Serve(grpcLis); err != nil {
+			return fmt.Errorf("grpc serve: %w", err)
+		}
+		return nil
+	})
+
+	eg.Go(func() error {
+		<-shutdown
+		finished := make(chan struct{})
+		go func() {
+			srv.GracefulStop()
+			close(finished)
+		}()
+
+		select {
+		case <-time.After(5 * time.Second):
+			srv.Stop()
+		case <-finished:
+		}
+		return nil
+	})
+
+	if err := eg.Wait(); err != nil {
+		slog.Error("server failed", "error", err)
+		return app.ExitFailure
+	}
+
+	return 0
 }
 
-func generateOpenings(openings chan<- *board.Board, finished <-chan struct{}) {
-	generate := OpeningGenerator{
-		ms:     move.NewStore(),
-		search: search.New(1 * transp.MegaBytes),
-		rnd:    rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0x82a1_73b1_69cc_df15)),
-	}
+func epdWriter(ctx context.Context, out io.Writer, counters []int, target int, slack int, input <-chan *shim.Positions, output chan<- *shim.Buckets) (err error) {
+	outB := bufio.NewWriter(out)
+	defer func() {
+		if flushErr := outB.Flush(); err == nil {
+			err = flushErr
+		}
+	}()
+
+	bucketsInit(len(counters))
+
+	written := 0
 
 	for {
 		select {
-		case <-finished:
-			return
-		case openings <- generate.Opening():
-		}
-	}
-}
+		case <-ctx.Done():
+			return nil
+		case batch := <-input:
+			positionsReceived.Add(float64(len(batch.Positions)))
 
-type OpeningGenerator struct {
-	ms     *move.Store
-	search *search.Search
-	rnd    *rand.Rand
-}
+			for _, p := range batch.Positions {
+				if p.BinIx >= len(counters) {
+					continue
+				}
 
-// TODO make sure the opening is unique
-func (og *OpeningGenerator) Opening() *board.Board {
-	var b *board.Board
+				bucketReceivedCounter(p.BinIx).Inc()
 
-	ms := og.ms
+				if counters[p.BinIx] <= slices.Min(counters)+slack {
+					counters[p.BinIx]++
 
-Retry:
-	for {
-		ms.Clear()
-		b = board.StartPos()
+					positionsWritten.Inc()
+					bucketGauge(p.BinIx).Set(float64(counters[p.BinIx]))
 
-		for range serverConfig.openingDepth {
-			ms.Push()
-			movegen.Noisy(ms, b)
-			movegen.Quiet(ms, b)
-			moves := ms.Frame()
+					if _, err := fmt.Fprintf(outB, "%s; %.1f\n", p.FEN, wdlToEPD(p.WDL)); err != nil {
+						return err
+					}
 
-			if len(moves) < 1 {
-				goto Retry
+					written++
+					if target > 0 && written >= target {
+						break
+					}
+				}
 			}
 
-			move := &moves[og.rnd.IntN(len(moves))]
-			b.MakeMove(move.Move)
-			if b.InCheck(b.STM.Flip()) { // pseudo legality check
-				goto Retry
+			// reply to the in flight SendPositions call even when the target
+			// was hit inside this batch, so the handler never waits on a
+			// writer that has already exited
+			select {
+			case output <- &shim.Buckets{Count: snapshot(counters)}:
+			case <-ctx.Done():
+				return nil
 			}
-		}
 
-		score, _, _ := og.search.Go(b,
-			search.WithSoftNodes(serverConfig.softNodes),
-			search.WithNodes(serverConfig.hardNodes),
-			search.WithOutput(nil))
-
-		if serverConfig.openingMargin == -1 || Range(serverConfig.openingMargin).Contains(score) {
-			return b
+			if target > 0 && written >= target {
+				slog.Info("positions target reached", slog.Int("written", written))
+				return nil
+			}
 		}
 	}
 }
 
-type Range int
-
-func (r Range) Contains(s chess.Score) bool {
-	return chess.Score(-r) <= s && s <= chess.Score(r)
+func snapshot(counters []int) []int32 {
+	out := make([]int32, len(counters))
+	for i, c := range counters {
+		out[i] = int32(c)
+	}
+	return out
 }
 
-func writer(games <-chan shim.Game, finished chan<- struct{}) {
-	pb := progress.NewOptions(serverConfig.gameCount,
-		progress.OptionSetPredictTime(true),
-		progress.OptionSetItsString("games"),
-		progress.OptionShowIts(),
-	)
-
-	db, err := sql.Open("sqlite", serverConfig.dbFile)
-	if err != nil {
-		panic(err)
+func wdlToEPD(wdl shim.WDL) float64 {
+	switch wdl {
+	case shim.Draw:
+		return 0.5
+	case shim.WhiteWins:
+		return 1.0
+	case shim.BlackWins:
+		return 0.0
 	}
-	defer db.Close()
+	panic(fmt.Sprintf("unexpected wdl %d", wdl))
+}
 
-	if _, err := db.Exec("pragma foreign_keys = on"); err != nil {
-		panic(fmt.Sprintf("failed to enable foreign keys: %v", err))
+func (sc *ServerConfig) validate() error {
+	if sc.SoftNodes <= 0 {
+		return fmt.Errorf("softNodes must be positive, got %d", sc.SoftNodes)
 	}
 
-	// back to back error count
-	b2bErrorCnt := 0
+	if sc.HardNodes < sc.SoftNodes {
+		return fmt.Errorf("hardNodes %d must be at least softNodes %d", sc.HardNodes, sc.SoftNodes)
+	}
 
-	for range serverConfig.gameCount {
-		game := <-games
-
-		tx, err := db.Begin()
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "failed to create tx %v", err)
-			b2bErrorCnt++
-			continue
-		}
-
-		var gameId int64
-		res, err := tx.Exec("insert into games (wdl) values (?)", game.WDL)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "insert into games failed %v\n", err)
-			b2bErrorCnt++
-			goto Fin
-		}
-		gameId, err = res.LastInsertId()
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "insert into games failed to return id %v\n", err)
-			b2bErrorCnt++
-			goto Fin
-		}
-
-		for _, pos := range game.Positions {
-			if _, err := tx.Exec("insert into positions (game_id, fen, best_move, eval) values (?, ?, ?, ?)",
-				gameId,
-				pos.FEN,
-				pos.BM,
-				pos.Score); err != nil {
-				fmt.Fprintf(os.Stderr, "insert into positions failed %v\n", err)
-				b2bErrorCnt++
-				goto Fin
-			}
-		}
-
-		b2bErrorCnt = 0
-
-	Fin:
-
+	if sc.Draw {
 		switch {
-
-		case b2bErrorCnt == 0:
-			if err := tx.Commit(); err != nil {
-				fmt.Fprintf(os.Stderr, "failed to commit tx %v", err)
-				b2bErrorCnt++
-			}
-
-		case b2bErrorCnt > 3:
-			panic("more than 3 errors happened back to back in the writer, giving up")
-
-		default:
-			if err := tx.Rollback(); err != nil {
-				fmt.Fprintf(os.Stderr, "failed to rollback tx %v", err)
-				b2bErrorCnt++
-			}
+		case sc.DrawAfter < 0:
+			return fmt.Errorf("drawAfter %d must not be negative", sc.DrawAfter)
+		case sc.DrawCount < 1:
+			return fmt.Errorf("drawCount %d must be at least 1", sc.DrawCount)
+		case sc.DrawMargin < 0:
+			return fmt.Errorf("drawMargin %d must not be negative", sc.DrawMargin)
 		}
-
-		pb.Add(1)
 	}
 
-	close(finished)
+	if sc.Win {
+		switch {
+		case sc.WinAfter < 0:
+			return fmt.Errorf("winAfter %d must not be negative", sc.WinAfter)
+		case sc.WinCount < 1:
+			return fmt.Errorf("winCount %d must be at least 1", sc.WinCount)
+		case sc.WinMargin < 0:
+			return fmt.Errorf("winMargin %d must not be negative", sc.WinMargin)
+		}
+	}
+
+	if sc.OpeningMargin < -1 {
+		return fmt.Errorf("openingMargin %d is invalid, only -1 disables it", sc.OpeningMargin)
+	}
+
+	if sc.SamplePerGame < 0 {
+		return fmt.Errorf("samplePerGame %d must not be negative", sc.SamplePerGame)
+	}
+
+	if sc.positions < 0 {
+		return fmt.Errorf("positions %d must not be negative", sc.positions)
+	}
+
+	if sc.slack < 0 {
+		return fmt.Errorf("slack %d must not be negative", sc.slack)
+	}
+
+	return nil
 }

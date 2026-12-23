@@ -9,8 +9,8 @@ import (
 	"github.com/paulsonkoly/chess-3/chess"
 	"github.com/paulsonkoly/chess-3/move"
 	"github.com/paulsonkoly/chess-3/search"
-	"github.com/paulsonkoly/chess-3/tools/datagen2/sampling"
-	"github.com/paulsonkoly/chess-3/tools/datagen2/shim"
+	"github.com/paulsonkoly/chess-3/tools/datagen/sampling"
+	"github.com/paulsonkoly/chess-3/tools/datagen/shim"
 )
 
 type GameGen struct {
