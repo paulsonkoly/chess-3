@@ -47,6 +47,10 @@ func chessHelpers(m dsl.Matcher) {
 	m.Match(`for $p := NoPiece; $p <= King; $p++ { $*_ }`).
 		Where(m.File().Imports(chessPkg) && m["p"].Type.Is("chess.Piece")).
 		Report(`use range Pieces`)
+
+	m.Match(`$b != 0 && $b&($b-1) == 0`, `$b&($b-1) == 0 && $b != 0`).
+		Where(m.File().Imports(chessPkg) && m["b"].Type.Is("chess.BitBoard")).
+		Report(`use $b.One()`)
 }
 
 //doc:summary prefers named chess constants over numeric eval indexes
