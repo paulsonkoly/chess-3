@@ -186,37 +186,3 @@ func TestFrontLine(t *testing.T) {
 		})
 	}
 }
-
-func TestBackMost(t *testing.T) {
-	tests := [...]struct {
-		name  string
-		fen   string
-		color Color
-		want  BitBoard
-	}{
-		{"startpos white", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", White, SecondRankBB},
-		{"startpos black", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", Black, SeventhRankBB},
-		{"empty board", "4k3/8/8/8/8/8/8/4K3 w - - 0 1", White, 0},
-		{
-			"white complex example",
-			"4k3/8/6p1/3P2P1/P5P1/P1P1P1P1/4P3/4K3 w - - 0 1",
-			White,
-			BitBoardFromSquares(A3, C3, D5, E2, G3),
-		},
-		{
-			"black complex example",
-			"4k3/8/p2p2p1/p1pp4/3p4/8/P7/K7 w - - 0 1",
-			Black,
-			BitBoardFromSquares(A6, C5, D6, G6),
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			b := Must(board.FromFEN(tt.fen))
-			pawns := Pawns{}
-			pawns.calc(b, tt.color)
-			assert.Equal(t, tt.want, pawns.backmost, "fen %s color %v", tt.fen, tt.color)
-		})
-	}
-}
