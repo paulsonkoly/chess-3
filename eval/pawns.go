@@ -115,9 +115,7 @@ func (e *Eval) addPassers(b *board.Board, c *CoeffSet) {
 
 		for color := range Colors {
 
-			// if there is a sole passer
-			passers := e.passers(color)
-			if passers != 0 && passers&(passers-1) == 0 {
+			if passers := e.passers(color); passers.One() {
 				sq := passers.LowestSet()
 
 				qSq := SquareAt(sq.File(), EighthRank.FromPerspectiveOf(color))
