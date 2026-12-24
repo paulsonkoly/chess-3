@@ -17,7 +17,6 @@ func (p *Pawns) calc(b *board.Board, color Color) {
 	p.neighbourF = ((files & ^AFileBB) >> 1) | ((files & ^HFileBB) << 1)
 
 	p.frontline = ^rearSpan & pawns
-	p.backmost = ^p.frontspan & pawns
 	p.cover = attacks.PawnCaptureMoves(frontfill, color)
 }
 

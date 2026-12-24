@@ -31,7 +31,6 @@ type Eval struct {
 type Pawns struct {
 	cover      BitBoard
 	frontline  BitBoard
-	backmost   BitBoard
 	frontspan  BitBoard
 	neighbourF BitBoard
 }
