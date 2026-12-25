@@ -154,6 +154,41 @@ func TestEnPassantStates(t *testing.T) {
 	}
 }
 
+func TestCanEnPassant(t *testing.T) {
+	tests := []struct {
+		name string
+		fen  string
+		to   Square
+		want bool
+	}{
+		{
+			name: "en-passant captureable",
+			fen:  "8/8/8/8/5p1k/8/4P3/7K w - - 0 1",
+			to:   E4,
+			want: true,
+		},
+		{
+			name: "no adjacent en-passant capture pawn",
+			fen:  "8/8/8/8/1p5k/8/4P3/7K w - - 0 1",
+			to:   E4,
+			want: false,
+		},
+		{
+			name: "en-passant capture is only pseudo legal",
+			fen:  "8/8/8/8/R4p1k/8/4P3/7K w - - 0 1",
+			to:   E4,
+			want: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b := Must(board.FromFEN(tt.fen))
+			assert.Equal(t, tt.want, b.CanEnPassant(tt.to), "fen: %s", tt.fen)
+		})
+	}
+}
+
 func TestIsAttacked(t *testing.T) {
 	tests := []struct {
 		name   string
