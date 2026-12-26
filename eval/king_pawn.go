@@ -9,11 +9,11 @@ const PawnKingCacheSize = 16 * 1024
 
 type PawnKingCache struct {
 	hash  board.Hash
-	accum [Colors][Phases]Score
+	accum [Colors]ScorePair
 }
 
 func (e *Eval) addStormShelter(b *board.Board, c *CoeffSet) {
-	var accum [Colors][Phases]Score
+	var accum [Colors]ScorePair
 
 	// tuner:off
 	// It is not possible to cache in the tuner as the coeffs are changing, thus
@@ -26,10 +26,8 @@ func (e *Eval) addStormShelter(b *board.Board, c *CoeffSet) {
 
 	if e.pawnKingCache[hash%PawnKingCacheSize].hash == hash {
 		entry := &e.pawnKingCache[hash%PawnKingCacheSize].accum
-		e.kingAttacks[White][MG] += Score(entry[White][MG])
-		e.kingAttacks[White][EG] += Score(entry[White][EG])
-		e.kingAttacks[Black][MG] += Score(entry[Black][MG])
-		e.kingAttacks[Black][EG] += Score(entry[Black][EG])
+		e.kingAttacks[White] = e.kingAttacks[White].Add(entry[White])
+		e.kingAttacks[Black] = e.kingAttacks[Black].Add(entry[Black])
 		return
 	}
 	// tuner:on
@@ -43,16 +41,13 @@ func (e *Eval) addStormShelter(b *board.Board, c *CoeffSet) {
 		switch shelterIx, shelterKind := shelter(b, them); shelterKind {
 
 		case invalidShelter:
-			accum[color][MG] -= c.InvalidShelter[MG]
-			accum[color][EG] -= c.InvalidShelter[EG]
+			accum[color] = accum[color].Add(c.InvalidShelter)
 
 		case smallShelter:
-			accum[color][MG] -= c.SmallShelter[MG][shelterIx]
-			accum[color][EG] -= c.SmallShelter[EG][shelterIx]
+			accum[color] = accum[color].Add(c.SmallShelter[shelterIx])
 
 		case normalShelter:
-			accum[color][MG] -= c.Shelter[MG][shelterIx]
-			accum[color][EG] -= c.Shelter[EG][shelterIx]
+			accum[color] = accum[color].Add(c.Shelter[shelterIx])
 		}
 
 		frontLine := e.pawns[color].frontline
@@ -74,14 +69,12 @@ func (e *Eval) addStormShelter(b *board.Board, c *CoeffSet) {
 				pRank := pSq.Rank().FromPerspectiveOf(them)
 				dist := pRank - kRank
 				if dist >= 0 {
-					accum[color][MG] += c.KingStorm[MG][0][dist]
-					accum[color][EG] += c.KingStorm[EG][0][dist]
+					accum[color] = accum[color].Add(c.KingStorm[0][dist])
 				}
 			}
 
 			if theirPawns&fileBB == 0 {
-				accum[color][MG] += c.KingOpenFile[MG][0]
-				accum[color][EG] += c.KingOpenFile[EG][0]
+				accum[color] = accum[color].Add(c.KingOpenFile[0])
 			}
 		}
 
@@ -94,14 +87,12 @@ func (e *Eval) addStormShelter(b *board.Board, c *CoeffSet) {
 				pRank := pSq.Rank().FromPerspectiveOf(them)
 				dist := pRank - kRank
 				if dist >= 0 {
-					accum[color][MG] += c.KingStorm[MG][1][dist]
-					accum[color][EG] += c.KingStorm[EG][1][dist]
+					accum[color] = accum[color].Add(c.KingStorm[1][dist])
 				}
 			}
 
 			if theirPawns&fileBB == 0 {
-				accum[color][MG] += c.KingOpenFile[MG][1]
-				accum[color][EG] += c.KingOpenFile[EG][1]
+				accum[color] = accum[color].Add(c.KingOpenFile[1])
 			}
 		}
 
@@ -117,29 +108,23 @@ func (e *Eval) addStormShelter(b *board.Board, c *CoeffSet) {
 				pRank := pSq.Rank().FromPerspectiveOf(them)
 				dist := pRank - kRank
 				if dist >= 0 {
-					accum[color][MG] += c.KingStorm[MG][2][dist]
-					accum[color][EG] += c.KingStorm[EG][2][dist]
+					accum[color] = accum[color].Add(c.KingStorm[2][dist])
 				}
 			}
 
 			if theirPawns&fileBB == 0 {
-				accum[color][MG] += c.KingOpenFile[MG][2]
-				accum[color][EG] += c.KingOpenFile[EG][2]
+				accum[color] = accum[color].Add(c.KingOpenFile[2])
 			}
 		}
 	}
 
-	e.kingAttacks[White][MG] += accum[White][MG]
-	e.kingAttacks[White][EG] += accum[White][EG]
-	e.kingAttacks[Black][MG] += accum[Black][MG]
-	e.kingAttacks[Black][EG] += accum[Black][EG]
+	e.kingAttacks[White] = e.kingAttacks[White].Add(accum[White])
+	e.kingAttacks[Black] = e.kingAttacks[Black].Add(accum[Black])
 
 	// tuner:off
 	e.pawnKingCache[hash%PawnKingCacheSize].hash = hash
-	e.pawnKingCache[hash%PawnKingCacheSize].accum[White][MG] = Score(accum[White][MG])
-	e.pawnKingCache[hash%PawnKingCacheSize].accum[White][EG] = Score(accum[White][EG])
-	e.pawnKingCache[hash%PawnKingCacheSize].accum[Black][MG] = Score(accum[Black][MG])
-	e.pawnKingCache[hash%PawnKingCacheSize].accum[Black][EG] = Score(accum[Black][EG])
+	e.pawnKingCache[hash%PawnKingCacheSize].accum[White] = accum[White]
+	e.pawnKingCache[hash%PawnKingCacheSize].accum[Black] = accum[Black]
 	// tuner:on
 }
 

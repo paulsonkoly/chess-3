@@ -7,8 +7,8 @@ import (
 )
 
 func (e *Eval) positional(b *board.Board, c *CoeffSet) Score {
-	e.sp = [Colors][Phases]Score{}
-	e.kingAttacks = [Colors][Phases]Score{}
+	e.sp = [Colors]ScorePair{}
+	e.kingAttacks = [Colors]ScorePair{}
 	e.attacks = [Colors][Pieces]BitBoard{}
 
 	for color := range Colors {

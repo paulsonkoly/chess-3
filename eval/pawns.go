@@ -24,23 +24,21 @@ const PawnCacheSize = 16 * 1024
 
 type PawnCache struct {
 	hash  board.Hash
-	accum [Colors][Phases]Score
+	accum [Colors]ScorePair
 }
 
 func (e *Eval) addPawns(b *board.Board, c *CoeffSet) {
 	e.addPassers(b, c)
 
-	var accum [Colors][Phases]Score
+	var accum [Colors]ScorePair
 
 	// tuner:off
 	hash := b.Hashes().Pawn
 
 	if e.pawnCache[hash%PawnCacheSize].hash == hash {
 		entry := &e.pawnCache[hash%PawnCacheSize].accum
-		e.sp[White][MG] += Score(entry[White][MG])
-		e.sp[White][EG] += Score(entry[White][EG])
-		e.sp[Black][MG] += Score(entry[Black][MG])
-		e.sp[Black][EG] += Score(entry[Black][EG])
+		e.sp[White] = e.sp[White].Add(entry[White])
+		e.sp[Black] = e.sp[Black].Add(entry[Black])
 		return
 	}
 	// tuner:on
@@ -48,18 +46,15 @@ func (e *Eval) addPawns(b *board.Board, c *CoeffSet) {
 	for color := range Colors {
 		pawns := b.Colors[color] & b.Pieces[Pawn]
 
-		dblCnt := Score(e.doubledPawns(pawns, color).Count())
-		accum[color][MG] += c.DoubledPawns[MG] * dblCnt
-		accum[color][EG] += c.DoubledPawns[EG] * dblCnt
+		dblCnt := e.doubledPawns(pawns, color).Count()
+		accum[color] = accum[color].Add(c.DoubledPawns.Mul(dblCnt) )
 
-		isoCnt := Score(e.isolatedPawns(pawns, color).Count())
-		accum[color][MG] += c.IsolatedPawns[MG] * isoCnt
-		accum[color][EG] += c.IsolatedPawns[EG] * isoCnt
+		isoCnt := e.isolatedPawns(pawns, color).Count()
+		accum[color] = accum[color].Add(c.IsolatedPawns.Mul(isoCnt))
 
 		for phalanxes := ((pawns & ^AFileBB) >> 1) & pawns; phalanxes != 0; phalanxes &= phalanxes - 1 {
 			rank := phalanxes.LowestSet().Rank().FromPerspectiveOf(color)
-			accum[color][MG] += c.Phalanx[MG][rank]
-			accum[color][EG] += c.Phalanx[EG][rank]
+			accum[color] = accum[color].Add(c.Phalanx[rank])
 		}
 
 		for passers := e.passers(color); passers != 0; passers &= passers - 1 {
@@ -71,12 +66,10 @@ func (e *Eval) addPawns(b *board.Board, c *CoeffSet) {
 
 			// if protected passers add protection bonus
 			if passer&e.attacks[color][Pawn] != 0 {
-				accum[color][MG] += c.ProtectedPasser[MG]
-				accum[color][EG] += c.ProtectedPasser[EG]
+				accum[color] = accum[color].Add(c.ProtectedPasser)
 			}
 
-			accum[color][MG] += c.PasserRank[0][rank-1]
-			accum[color][EG] += c.PasserRank[1][rank-1]
+			accum[color] = accum[color].Add(c.PasserRank[rank-1])
 		}
 
 		for pieces := pawns; pieces != 0; pieces &= pieces - 1 {
@@ -86,25 +79,18 @@ func (e *Eval) addPawns(b *board.Board, c *CoeffSet) {
 				sq ^= 56 // upside down
 			}
 
-			accum[color][MG] += c.PSqT[0][sq]
-			accum[color][EG] += c.PSqT[1][sq]
-
-			accum[color][MG] += c.PieceValues[MG][Pawn]
-			accum[color][EG] += c.PieceValues[EG][Pawn]
+			accum[color] = accum[color].Add(c.PSqT[Pawn-1][sq])
+			accum[color] = accum[color].Add(c.PieceValues[Pawn])
 		}
 	}
 
-	e.sp[White][MG] += accum[White][MG]
-	e.sp[White][EG] += accum[White][EG]
-	e.sp[Black][MG] += accum[Black][MG]
-	e.sp[Black][EG] += accum[Black][EG]
+	e.sp[White] = e.sp[White].Add(accum[White])
+	e.sp[Black] = e.sp[Black].Add(accum[Black])
 
 	// tuner:off
 	e.pawnCache[hash%PawnCacheSize].hash = hash
-	e.pawnCache[hash%PawnCacheSize].accum[White][MG] = Score(accum[White][MG])
-	e.pawnCache[hash%PawnCacheSize].accum[White][EG] = Score(accum[White][EG])
-	e.pawnCache[hash%PawnCacheSize].accum[Black][MG] = Score(accum[Black][MG])
-	e.pawnCache[hash%PawnCacheSize].accum[Black][EG] = Score(accum[Black][EG])
+	e.pawnCache[hash%PawnCacheSize].accum[White] = accum[White]
+	e.pawnCache[hash%PawnCacheSize].accum[Black] = accum[Black]
 	// tuner:on
 }
 
@@ -120,9 +106,7 @@ func (e *Eval) addPassers(b *board.Board, c *CoeffSet) {
 				qSq := SquareAt(sq.File(), EighthRank.FromPerspectiveOf(color))
 
 				kingDist := Chebyshev(qSq, e.kings[color.Flip()].sq) - Chebyshev(qSq, e.kings[color].sq)
-
-				e.sp[color][MG] += c.PasserKingDist[MG] * Score(kingDist)
-				e.sp[color][EG] += c.PasserKingDist[EG] * Score(kingDist)
+				e.sp[color] = e.sp[color].Add(c.PasserKingDist.Mul(kingDist))
 			}
 		}
 	}
@@ -152,8 +136,7 @@ func (e *Eval) addPawnlessFlank(b *board.Board, c *CoeffSet) {
 	pawns := b.Pieces[Pawn]
 	for color := range Colors {
 		if FileCluster(e.kings[color].sq.File())&pawns == 0 {
-			e.sp[color][MG] += c.PawnlessFlank[MG]
-			e.sp[color][EG] += c.PawnlessFlank[EG]
+			e.sp[color] = e.sp[color].Add(c.PawnlessFlank)
 		}
 	}
 }

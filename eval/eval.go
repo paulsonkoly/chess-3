@@ -15,9 +15,9 @@ const (
 )
 
 type Eval struct {
-	sp            [Colors][Phases]Score
+	sp            [Colors]ScorePair
 	scaleFactor   [Colors]Score
-	kingAttacks   [Colors][Phases]Score
+	kingAttacks   [Colors]ScorePair
 	attacks       [Colors][Pieces]BitBoard
 	cover         [Colors]BitBoard
 	pawns         [Colors]Pawns
