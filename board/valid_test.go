@@ -143,6 +143,12 @@ func TestValid(t *testing.T) {
 			wantFEN: "4kb1r/B2pqBpp/3P1n2/Q7/PP2PPP1/1K4RP/8/8 w - - 0 1",
 			want:    board.ErrNSTMInCheck,
 		},
+		{
+			name:    "pawn on back rank",
+			fen:     "4k3/8/8/8/8/8/8/R3P2K w - - 0 1",
+			wantFEN: "4k3/8/8/8/8/8/8/R3P2K w - - 0 1",
+			want:    board.ErrPawnOnBackRank,
+		},
 	}
 
 	for _, tt := range tests {

@@ -13,6 +13,7 @@ var (
 	ErrWrongCastle     = errors.New("wrong castle")
 	ErrWrongEnPassant  = errors.New("wrong en-passant")
 	ErrNSTMInCheck     = errors.New("non side to move in check")
+	ErrPawnOnBackRank  = errors.New("pawn on back rank")
 )
 
 // Valid determines if the position is legal (reachable from startpos) in chess.
@@ -60,6 +61,10 @@ func (b *Board) Valid() error {
 				return ErrWrongCastle
 			}
 		}
+	}
+
+	if b.Pieces[Pawn]&(FirstRankBB|EighthRankBB) != 0 {
+		return ErrPawnOnBackRank
 	}
 
 	if b.InCheck(b.STM.Flip()) {
