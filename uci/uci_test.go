@@ -382,3 +382,34 @@ func TestDebug(t *testing.T) {
 		})
 	}
 }
+
+func TestRegress(t *testing.T) {
+	tests := [...]struct {
+		name  string
+		input string
+	}{
+		{"regress1 engine panics",
+			`position fen k3r3/8/8/8/8/8/4R3/4K3 w - - 0 1 moves e2d2 e8e1
+eval
+`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+
+			outputs := &bytes.Buffer{}
+			errors := &bytes.Buffer{}
+			search := &MockSearch{}
+
+			d := NewDriver(
+				WithInput(strings.NewReader(tt.input)),
+				WithOutput(outputs),
+				WithError(errors),
+				WithSearch(search),
+			)
+
+			assert.NotPanics(t, d.Run)
+		})
+	}
+}

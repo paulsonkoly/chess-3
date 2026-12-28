@@ -370,7 +370,12 @@ func (d *Driver) applyMoves(moves []string) {
 			return
 		}
 
-		b.MakeMove(m)
+		rev := b.MakeMove(m)
+		if b.InCheck(b.STM.Flip()) {
+			b.UndoMove(m, rev)
+			fmt.Fprintf(d.err, "%s leaves the king in check\n", ms)
+			return
+		}
 	}
 }
 
