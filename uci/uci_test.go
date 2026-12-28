@@ -388,7 +388,7 @@ func TestRegress(t *testing.T) {
 		name  string
 		input string
 	}{
-		{"regress1 engine panics",
+		{"uci move pseudo legal and illegal",
 			`position fen k3r3/8/8/8/8/8/4R3/4K3 w - - 0 1 moves e2d2 e8e1
 eval
 `,
