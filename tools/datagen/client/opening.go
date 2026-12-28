@@ -13,11 +13,12 @@ import (
 )
 
 type OpeningGen struct {
-	rnd    *rand.Rand
-	ms     *move.Store
-	search *search.Search
-	config *ClientConfig
-	book   *Book
+	rnd        *rand.Rand
+	ms         *move.Store
+	alternator int
+	search     *search.Search
+	config     *ClientConfig
+	book       *Book
 }
 
 func NewOpeningGen(config *ClientConfig, search *search.Search, rnd *rand.Rand, book *Book) *OpeningGen {
@@ -37,6 +38,10 @@ func (og *OpeningGen) Opening(ctx context.Context) *board.Board {
 
 	var b *board.Board
 
+	if og.config.OpeningAlternate {
+		og.alternator ^= 1
+	}
+
 Retry:
 	for {
 		if ctx.Err() != nil {
@@ -46,7 +51,7 @@ Retry:
 		og.ms.Clear()
 		b = board.StartPos()
 
-		for range og.config.OpeningDepth {
+		for range og.config.OpeningDepth + og.alternator {
 			og.ms.Push()
 			movegen.Noisy(og.ms, b)
 			movegen.Quiet(og.ms, b)
@@ -85,11 +90,15 @@ Retry:
 	}
 }
 
-// BookOpening picks a seeded random book position and plays OpeningDepth
-// random legal moves from it to deduplicate games started from the same entry.
-// The opening margin check is skipped, it is meaningless on lopsided endgame
-// positions. Returns nil when ctx is cancelled.
+// BookOpening picks a seeded random book position and plays OpeningDepth (with
+// OpeningAlternate) random legal moves from it to deduplicate games started
+// from the same entry. The opening margin check is skipped, it is meaningless
+// on lopsided endgame positions. Returns nil when ctx is cancelled.
 func (og *OpeningGen) BookOpening(ctx context.Context) *board.Board {
+	if og.config.OpeningAlternate {
+		og.alternator ^= 1
+	}
+
 	for {
 		if ctx.Err() != nil {
 			return nil
@@ -117,13 +126,14 @@ func (og *OpeningGen) BookOpening(ctx context.Context) *board.Board {
 	}
 }
 
-// playout plays OpeningDepth seeded random legal moves from b in place. A move
-// that leaves its mover in check restarts the whole walk, a position that
-// runs out of legal moves before the depth is exhausted is kept as is.
+// playout plays OpeningDepth seeded random legal moves from b in place or an
+// additional random move if OpeningAlternate is enabled. A move that leaves
+// its mover in check restarts the whole walk, a position that runs out of
+// legal moves before the depth is exhausted is kept as is.
 func (og *OpeningGen) playout(b *board.Board) bool {
 	og.ms.Clear()
 
-	for range og.config.OpeningDepth {
+	for range og.config.OpeningDepth + og.alternator {
 		og.ms.Push()
 		movegen.Noisy(og.ms, b)
 		movegen.Quiet(og.ms, b)

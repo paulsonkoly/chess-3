@@ -138,29 +138,30 @@ func (*ConfigRequest) Descriptor() ([]byte, []int) {
 }
 
 type Config struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	SoftNodes       int32                  `protobuf:"varint,1,opt,name=soft_nodes,json=softNodes,proto3" json:"soft_nodes,omitempty"`
-	HardNodes       int32                  `protobuf:"varint,2,opt,name=hard_nodes,json=hardNodes,proto3" json:"hard_nodes,omitempty"`
-	Draw            bool                   `protobuf:"varint,3,opt,name=draw,proto3" json:"draw,omitempty"`
-	DrawAfter       int32                  `protobuf:"varint,4,opt,name=draw_after,json=drawAfter,proto3" json:"draw_after,omitempty"`
-	DrawMargin      int32                  `protobuf:"varint,5,opt,name=draw_margin,json=drawMargin,proto3" json:"draw_margin,omitempty"`
-	DrawCount       int32                  `protobuf:"varint,6,opt,name=draw_count,json=drawCount,proto3" json:"draw_count,omitempty"`
-	Win             bool                   `protobuf:"varint,7,opt,name=win,proto3" json:"win,omitempty"`
-	WinAfter        int32                  `protobuf:"varint,8,opt,name=win_after,json=winAfter,proto3" json:"win_after,omitempty"`
-	WinMargin       int32                  `protobuf:"varint,9,opt,name=win_margin,json=winMargin,proto3" json:"win_margin,omitempty"`
-	WinCount        int32                  `protobuf:"varint,10,opt,name=win_count,json=winCount,proto3" json:"win_count,omitempty"`
-	OpeningDepth    int32                  `protobuf:"varint,11,opt,name=opening_depth,json=openingDepth,proto3" json:"opening_depth,omitempty"`
-	OpeningMargin   int32                  `protobuf:"varint,12,opt,name=opening_margin,json=openingMargin,proto3" json:"opening_margin,omitempty"`
-	FilterNoisy     bool                   `protobuf:"varint,13,opt,name=filter_noisy,json=filterNoisy,proto3" json:"filter_noisy,omitempty"`
-	FilterMate      bool                   `protobuf:"varint,14,opt,name=filter_mate,json=filterMate,proto3" json:"filter_mate,omitempty"`
-	FilterInCheck   bool                   `protobuf:"varint,15,opt,name=filter_in_check,json=filterInCheck,proto3" json:"filter_in_check,omitempty"`
-	SamplePerGame   int32                  `protobuf:"varint,16,opt,name=sample_per_game,json=samplePerGame,proto3" json:"sample_per_game,omitempty"`
-	TbCorrect       bool                   `protobuf:"varint,17,opt,name=tb_correct,json=tbCorrect,proto3" json:"tb_correct,omitempty"`
-	SamplePhase     bool                   `protobuf:"varint,18,opt,name=sample_phase,json=samplePhase,proto3" json:"sample_phase,omitempty"`
-	SampleOutcome   bool                   `protobuf:"varint,19,opt,name=sample_outcome,json=sampleOutcome,proto3" json:"sample_outcome,omitempty"`
-	SampleImbalance bool                   `protobuf:"varint,20,opt,name=sample_imbalance,json=sampleImbalance,proto3" json:"sample_imbalance,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	SoftNodes        int32                  `protobuf:"varint,1,opt,name=soft_nodes,json=softNodes,proto3" json:"soft_nodes,omitempty"`
+	HardNodes        int32                  `protobuf:"varint,2,opt,name=hard_nodes,json=hardNodes,proto3" json:"hard_nodes,omitempty"`
+	Draw             bool                   `protobuf:"varint,3,opt,name=draw,proto3" json:"draw,omitempty"`
+	DrawAfter        int32                  `protobuf:"varint,4,opt,name=draw_after,json=drawAfter,proto3" json:"draw_after,omitempty"`
+	DrawMargin       int32                  `protobuf:"varint,5,opt,name=draw_margin,json=drawMargin,proto3" json:"draw_margin,omitempty"`
+	DrawCount        int32                  `protobuf:"varint,6,opt,name=draw_count,json=drawCount,proto3" json:"draw_count,omitempty"`
+	Win              bool                   `protobuf:"varint,7,opt,name=win,proto3" json:"win,omitempty"`
+	WinAfter         int32                  `protobuf:"varint,8,opt,name=win_after,json=winAfter,proto3" json:"win_after,omitempty"`
+	WinMargin        int32                  `protobuf:"varint,9,opt,name=win_margin,json=winMargin,proto3" json:"win_margin,omitempty"`
+	WinCount         int32                  `protobuf:"varint,10,opt,name=win_count,json=winCount,proto3" json:"win_count,omitempty"`
+	OpeningDepth     int32                  `protobuf:"varint,11,opt,name=opening_depth,json=openingDepth,proto3" json:"opening_depth,omitempty"`
+	OpeningMargin    int32                  `protobuf:"varint,12,opt,name=opening_margin,json=openingMargin,proto3" json:"opening_margin,omitempty"`
+	OpeningAlternate bool                   `protobuf:"varint,13,opt,name=opening_alternate,json=openingAlternate,proto3" json:"opening_alternate,omitempty"`
+	FilterNoisy      bool                   `protobuf:"varint,14,opt,name=filter_noisy,json=filterNoisy,proto3" json:"filter_noisy,omitempty"`
+	FilterMate       bool                   `protobuf:"varint,15,opt,name=filter_mate,json=filterMate,proto3" json:"filter_mate,omitempty"`
+	FilterInCheck    bool                   `protobuf:"varint,16,opt,name=filter_in_check,json=filterInCheck,proto3" json:"filter_in_check,omitempty"`
+	SamplePerGame    int32                  `protobuf:"varint,17,opt,name=sample_per_game,json=samplePerGame,proto3" json:"sample_per_game,omitempty"`
+	TbCorrect        bool                   `protobuf:"varint,18,opt,name=tb_correct,json=tbCorrect,proto3" json:"tb_correct,omitempty"`
+	SamplePhase      bool                   `protobuf:"varint,19,opt,name=sample_phase,json=samplePhase,proto3" json:"sample_phase,omitempty"`
+	SampleOutcome    bool                   `protobuf:"varint,20,opt,name=sample_outcome,json=sampleOutcome,proto3" json:"sample_outcome,omitempty"`
+	SampleImbalance  bool                   `protobuf:"varint,21,opt,name=sample_imbalance,json=sampleImbalance,proto3" json:"sample_imbalance,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Config) Reset() {
@@ -275,6 +276,13 @@ func (x *Config) GetOpeningMargin() int32 {
 		return x.OpeningMargin
 	}
 	return 0
+}
+
+func (x *Config) GetOpeningAlternate() bool {
+	if x != nil {
+		return x.OpeningAlternate
+	}
+	return false
 }
 
 func (x *Config) GetFilterNoisy() bool {
@@ -506,7 +514,7 @@ const file_protos_datagen_proto_rawDesc = "" +
 	"\n" +
 	"OpeningKey\x12\x12\n" +
 	"\x04seed\x18\x01 \x01(\x04R\x04seed\"\x0f\n" +
-	"\rConfigRequest\"\x98\x05\n" +
+	"\rConfigRequest\"\xc5\x05\n" +
 	"\x06Config\x12\x1d\n" +
 	"\n" +
 	"soft_nodes\x18\x01 \x01(\x05R\tsoftNodes\x12\x1d\n" +
@@ -526,17 +534,18 @@ const file_protos_datagen_proto_rawDesc = "" +
 	"\twin_count\x18\n" +
 	" \x01(\x05R\bwinCount\x12#\n" +
 	"\ropening_depth\x18\v \x01(\x05R\fopeningDepth\x12%\n" +
-	"\x0eopening_margin\x18\f \x01(\x05R\ropeningMargin\x12!\n" +
-	"\ffilter_noisy\x18\r \x01(\bR\vfilterNoisy\x12\x1f\n" +
-	"\vfilter_mate\x18\x0e \x01(\bR\n" +
+	"\x0eopening_margin\x18\f \x01(\x05R\ropeningMargin\x12+\n" +
+	"\x11opening_alternate\x18\r \x01(\bR\x10openingAlternate\x12!\n" +
+	"\ffilter_noisy\x18\x0e \x01(\bR\vfilterNoisy\x12\x1f\n" +
+	"\vfilter_mate\x18\x0f \x01(\bR\n" +
 	"filterMate\x12&\n" +
-	"\x0ffilter_in_check\x18\x0f \x01(\bR\rfilterInCheck\x12&\n" +
-	"\x0fsample_per_game\x18\x10 \x01(\x05R\rsamplePerGame\x12\x1d\n" +
+	"\x0ffilter_in_check\x18\x10 \x01(\bR\rfilterInCheck\x12&\n" +
+	"\x0fsample_per_game\x18\x11 \x01(\x05R\rsamplePerGame\x12\x1d\n" +
 	"\n" +
-	"tb_correct\x18\x11 \x01(\bR\ttbCorrect\x12!\n" +
-	"\fsample_phase\x18\x12 \x01(\bR\vsamplePhase\x12%\n" +
-	"\x0esample_outcome\x18\x13 \x01(\bR\rsampleOutcome\x12)\n" +
-	"\x10sample_imbalance\x18\x14 \x01(\bR\x0fsampleImbalance\"<\n" +
+	"tb_correct\x18\x12 \x01(\bR\ttbCorrect\x12!\n" +
+	"\fsample_phase\x18\x13 \x01(\bR\vsamplePhase\x12%\n" +
+	"\x0esample_outcome\x18\x14 \x01(\bR\rsampleOutcome\x12)\n" +
+	"\x10sample_imbalance\x18\x15 \x01(\bR\x0fsampleImbalance\"<\n" +
 	"\tPositions\x12/\n" +
 	"\tpositions\x18\x01 \x03(\v2\x11.datagen.PositionR\tpositions\"y\n" +
 	"\bPosition\x12\x10\n" +
