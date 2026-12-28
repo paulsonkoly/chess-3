@@ -391,8 +391,11 @@ func TestRegress(t *testing.T) {
 		{"uci move pseudo legal and illegal",
 			`position fen k3r3/8/8/8/8/8/4R3/4K3 w - - 0 1 moves e2d2 e8e1
 eval
-`,
-		},
+`},
+		{"fen file overrun",
+			`position fen 3P3K/87k/8/8/8/8/8/8 b - - 0 1
+eval
+`},
 	}
 
 	for _, tt := range tests {

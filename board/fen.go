@@ -94,6 +94,9 @@ func (fp *fenParser) position() error {
 
 		case '1', '2', '3', '4', '5', '6', '7', '8':
 			file += int(c - '0')
+			if file > 8 {
+				return errors.New("invalid position")
+			}
 
 		case '/':
 			file = 0
@@ -119,6 +122,9 @@ func (fp *fenParser) position() error {
 			fp.b.SquaresToPiece[sq] = piece
 			fp.b.Counts[color][piece]++
 			file++
+			if file > 8 {
+				return errors.New("invalid position")
+			}
 
 		case ' ':
 			return nil

@@ -141,6 +141,16 @@ func TestFENConversion(t *testing.T) {
 			err:  errors.New("invalid position"),
 		},
 		{
+			name: "File overflow",
+			fen:  "3P3K/87k/8/8/8/8/8/8 b - - 0 1",
+			err:  errors.New("invalid position"),
+		},
+		{
+			name: "File overflow 2",
+			fen:  "8/8P/8/8/8/8/8/4K2k w - - 0 1",
+			err:  errors.New("invalid position"),
+		},
+		{
 			name: "Fifty-move non-digit",
 			fen:  "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - x 1",
 			err:  errors.New("digit expected got x"),
