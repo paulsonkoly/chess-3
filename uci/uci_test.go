@@ -396,6 +396,10 @@ eval
 			`position fen 3P3K/87k/8/8/8/8/8/8 b - - 0 1
 eval
 `},
+		{"pawn on back rank",
+			`position fen 4k3/8/8/8/8/8/8/R3P2K w - - 0 1
+eval
+`},
 	}
 
 	for _, tt := range tests {
