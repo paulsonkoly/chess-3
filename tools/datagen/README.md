@@ -46,6 +46,8 @@ Usage of server:
     	grpc address to bind (default "0.0.0.0")
   -hardNodes int
     	hard node count for search (default 8000000)
+  -openingAlternate
+    	alternate opening depth between openingDepth and openingDepth+1
   -openingDepth int
     	number of random generated opening moves (default 8)
   -openingMargin int

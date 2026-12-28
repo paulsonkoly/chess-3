@@ -21,13 +21,18 @@ import (
 // newOpeningGen builds an OpeningGen fully driven by the given PCG seed, so the
 // whole opening sequence is deterministic and reproducible.
 func newOpeningGen(seed uint64, depth, margin, softNodes int) *client.OpeningGen {
+	return newOpeningGenWithAlternate(seed, depth, margin, softNodes, false)
+}
+
+func newOpeningGenWithAlternate(seed uint64, depth, margin, softNodes int, alternate bool) *client.OpeningGen {
 	s := search.New(1 * transp.MegaBytes)
 	rnd := rand.New(rand.NewPCG(seed, 0))
 	config := client.ClientConfig{
-		OpeningDepth:  depth,
-		OpeningMargin: margin,
-		SoftNodes:     softNodes,
-		HardNodes:     8_000_000,
+		OpeningDepth:     depth,
+		OpeningMargin:    margin,
+		OpeningAlternate: alternate,
+		SoftNodes:        softNodes,
+		HardNodes:        8_000_000,
 	}
 	return client.NewOpeningGen(&config, s, rnd, nil)
 }
@@ -96,6 +101,46 @@ func TestOpening(t *testing.T) {
 		if depth == 0 {
 			assert.Equal(t, chess.StartPosFEN, b.FEN(), "opening depth 0 must return startpos")
 		}
+	}
+}
+
+// TestOpeningAlternate asserts that with OpeningAlternate enabled consecutive
+// openings alternate between OpeningDepth and OpeningDepth+1.
+func TestOpeningAlternate(t *testing.T) {
+	const depth = 8
+	og := newOpeningGenWithAlternate(1, depth, -1, 0, true)
+
+	for i := range 4 {
+		want := depth
+		if i%2 == 0 {
+			want = depth + 1
+		}
+
+		b := og.Opening(t.Context())
+		require.NotNil(t, b)
+		assertOpeningInvariants(t, b, want)
+	}
+}
+
+// TestOpeningAlternateRetriesKeepDepth asserts that a retry of a rejected
+// opening attempt keeps the depth selected at the start of the game.
+func TestOpeningAlternateRetriesKeepDepth(t *testing.T) {
+	const (
+		depth     = 8
+		margin    = 20
+		softNodes = 15_000
+	)
+	og := newOpeningGenWithAlternate(1, depth, margin, softNodes, true)
+
+	for i := range 4 {
+		want := depth
+		if i%2 == 0 {
+			want = depth + 1
+		}
+
+		b := og.Opening(t.Context())
+		require.NotNil(t, b)
+		assertOpeningInvariants(t, b, want)
 	}
 }
 

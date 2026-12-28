@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/paulsonkoly/chess-3/board"
+	"github.com/paulsonkoly/chess-3/chess"
 	"github.com/paulsonkoly/chess-3/search"
 	"github.com/paulsonkoly/chess-3/transp"
 )
@@ -28,6 +30,38 @@ func writeBook(t *testing.T, lines []string) string {
 	path := filepath.Join(t.TempDir(), "book.epd")
 	require.NoError(t, os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644))
 	return path
+}
+
+// assertBookOpeningDepth asserts that b is the result of a playout of exactly
+// depth moves from baseFEN: the side to move and fullmove counter must match.
+func assertBookOpeningDepth(t *testing.T, baseFEN string, depth int, b *board.Board) {
+	t.Helper()
+
+	base, err := board.FromFEN(baseFEN)
+	require.NoError(t, err)
+
+	wantSTM := base.STM
+	if depth%2 == 1 {
+		wantSTM = wantSTM.Flip()
+	}
+	assert.Equal(t, wantSTM, b.STM, "playout of %d moves from %s leaves the wrong side to move", depth, baseFEN)
+
+	baseFields := strings.Fields(baseFEN)
+	require.Len(t, baseFields, 6)
+	baseFullmove, err := strconv.Atoi(baseFields[5])
+	require.NoError(t, err)
+	wantFullmove := baseFullmove
+	if base.STM == chess.Black {
+		wantFullmove += (depth + 1) / 2
+	} else {
+		wantFullmove += depth / 2
+	}
+
+	fields := strings.Fields(b.FEN())
+	require.Len(t, fields, 6)
+	gotFullmove, err := strconv.Atoi(fields[5])
+	require.NoError(t, err)
+	assert.Equal(t, wantFullmove, gotFullmove, "playout of %d moves from %s leaves the wrong fullmove number", depth, baseFEN)
 }
 
 // TestLoadBook pins the loader: empty lines and malformed positions are
@@ -72,6 +106,63 @@ func TestBookOpeningDeterministic(t *testing.T) {
 		require.NotNil(t, b1)
 		require.NotNil(t, b2)
 		assert.Equal(t, b1.FEN(), b2.FEN(), "same seed must walk the same book path")
+	}
+}
+
+// TestBookOpeningAlternate asserts that with OpeningAlternate enabled
+// consecutive book openings alternate between OpeningDepth and OpeningDepth+1.
+func TestBookOpeningAlternate(t *testing.T) {
+	const (
+		baseFEN = chess.StartPosFEN
+		depth   = 8
+	)
+	book, err := LoadBook(writeBook(t, []string{baseFEN}))
+	require.NoError(t, err)
+
+	config := ClientConfig{
+		SoftNodes: 2_000, HardNodes: 8_000_000,
+		OpeningDepth: depth, OpeningMargin: -1, OpeningAlternate: true,
+	}
+	s := search.New(1 * transp.MegaBytes)
+	og := NewOpeningGen(&config, s, rand.New(rand.NewPCG(3, 9)), book)
+
+	for i := range 4 {
+		want := depth
+		if i%2 == 0 {
+			want = depth + 1
+		}
+
+		b := og.BookOpening(t.Context())
+		require.NotNil(t, b)
+		assertBookOpeningDepth(t, baseFEN, want, b)
+	}
+}
+
+// TestBookOpeningAlternateRetryKeepsDepth asserts that a failed playout attempt
+// retries at the same depth. The book position is in check, so most random
+// pseudo-legal first moves are illegal and force retries.
+func TestBookOpeningAlternateRetryKeepsDepth(t *testing.T) {
+	const baseFEN = "4r2k/pppp1ppp/8/8/8/8/PPPP1PPP/RNBQKBNR w KQ - 0 1"
+	book, err := LoadBook(writeBook(t, []string{baseFEN}))
+	require.NoError(t, err)
+
+	config := ClientConfig{
+		SoftNodes: 2_000, HardNodes: 8_000_000,
+		OpeningDepth: 0, OpeningMargin: -1, OpeningAlternate: true,
+	}
+	s := search.New(1 * transp.MegaBytes)
+	og := NewOpeningGen(&config, s, rand.New(rand.NewPCG(11, 4)), book)
+
+	for i := range 6 {
+		want := 0
+		if i%2 == 0 {
+			want = 1
+		}
+
+		b := og.BookOpening(t.Context())
+		require.NotNil(t, b)
+		assertBookOpeningDepth(t, baseFEN, want, b)
+		assert.False(t, b.InCheck(b.STM.Flip()), "playout must not leave the mover in check")
 	}
 }
 

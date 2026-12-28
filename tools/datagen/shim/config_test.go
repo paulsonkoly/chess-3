@@ -25,8 +25,9 @@ func testGameConfig() shim.GameConfig {
 		WinMargin: 600,
 		WinCount:  4,
 
-		OpeningDepth:  8,
-		OpeningMargin: -1,
+		OpeningDepth:     8,
+		OpeningMargin:    -1,
+		OpeningAlternate: true,
 
 		FilterNoisy:   true,
 		FilterMate:    true,

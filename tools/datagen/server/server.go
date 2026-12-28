@@ -70,6 +70,7 @@ func Run(config *config.Config, args []string) int {
 
 	sFlags.IntVar(&serverConfig.OpeningDepth, "openingDepth", 8, "number of random generated opening moves")
 	sFlags.IntVar(&serverConfig.OpeningMargin, "openingMargin", -1, "margin for what's considered to be balanced opening, -1 to disable (cp)")
+	sFlags.BoolVar(&serverConfig.OpeningAlternate, "openingAlternate", false, "alternate opening depth between openingDepth and openingDepth+1")
 
 	sFlags.BoolVar(&serverConfig.FilterNoisy, "filterNoisy", true, "omit noisy positions (captures, promotions) from the output")
 	sFlags.BoolVar(&serverConfig.FilterMate, "filterMate", true, "omit positions with a mate score from the output")
