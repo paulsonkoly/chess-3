@@ -11,8 +11,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/paulsonkoly/chess-3/chess"
 	"github.com/paulsonkoly/chess-3/eval"
 )
+
+var scorePairType = reflect.TypeOf(chess.ScorePair{})
 
 // Vector represents the set of float64 values in a multi dimensional vector.
 type Vector struct {
@@ -62,7 +65,8 @@ func (v *Vector) Combine(other Vector, comb func(float64, float64) float64) {
 
 // EngineRep is the engine eval structure representation of all known
 // coefficients (including the ones that are not tuned). In the tuner build
-// (tag "tuner") the engine CoeffSet is backed by float64 scores.
+// (tag "tuner") the engine CoeffSet is backed by float64 scores and ScorePair
+// values are two independent lanes, flattened as [MG, EG].
 type EngineRep eval.CoeffSet
 
 // EngineCoeffs loads the engine stored coeffs.
@@ -177,11 +181,12 @@ func (e *EngineRep) Save(out io.Writer, fn string, epoch int, mse float64) error
 	structT := reflect.TypeOf(unWrap)
 
 	for i := range structT.NumField() {
+		fieldType := structT.Field(i).Type
 		typ := ""
-		if structT.Field(i).Type.Kind() == reflect.Array {
-			// strip the package qualifier from the reflected type, the
+		if fieldType.Kind() == reflect.Array && fieldType != scorePairType {
+			// Strip the package qualifier from the reflected type; the
 			// generated file dot-imports the chess package.
-			typ = strings.ReplaceAll(structT.Field(i).Type.String(), "chess.Score", "Score")
+			typ = strings.ReplaceAll(fieldType.String(), "chess.", "")
 		}
 		fmt.Fprintf(&b, "%s: %s", structT.Field(i).Name, typ)
 		writeField(&b, structV.Field(i), 0)
@@ -198,6 +203,11 @@ func (e *EngineRep) Save(out io.Writer, fn string, epoch int, mse float64) error
 func RoundCoeff(f float64) int { return int(math.Round(f)) }
 
 func writeField(b *strings.Builder, v reflect.Value, indent int) {
+	if v.Type() == scorePairType {
+		fmt.Fprintf(b, "S(%d, %d)", RoundCoeff(v.Index(0).Float()), RoundCoeff(v.Index(1).Float()))
+		return
+	}
+
 	switch v.Kind() {
 
 	case reflect.Array:
