@@ -108,6 +108,16 @@ func getFieldFloats(v reflect.Value) []float64 {
 
 		return floats
 
+	case reflect.Struct:
+		if v.Type() != scorePairType {
+			panic(fmt.Sprintf("invalid struct type %v", v.Type()))
+		}
+		floats := make([]float64, 0, v.NumField())
+		for i := range v.NumField() {
+			floats = append(floats, getFieldFloats(v.Field(i))...)
+		}
+		return floats
+
 	default:
 		panic(fmt.Sprintf("invalid kind %v", v.Kind()))
 	}
@@ -141,6 +151,21 @@ func setFieldFloats(dst reflect.Value, floats []float64) int {
 		for i := range dst.Len() {
 			rec := setFieldFloats(dst.Index(i), floats)
 
+			floats = floats[rec:]
+			numUsed += rec
+		}
+		return numUsed
+
+	case reflect.Struct:
+		if dst.Type() != scorePairType {
+			panic(fmt.Sprintf("invalid struct type %v", dst.Type()))
+		}
+		if dst.NumField() > len(floats) {
+			panic(fmt.Sprintf("struct length mismatch %d != %d", len(floats), dst.NumField()))
+		}
+		numUsed := 0
+		for i := range dst.NumField() {
+			rec := setFieldFloats(dst.Field(i), floats)
 			floats = floats[rec:]
 			numUsed += rec
 		}
@@ -204,7 +229,7 @@ func RoundCoeff(f float64) int { return int(math.Round(f)) }
 
 func writeField(b *strings.Builder, v reflect.Value, indent int) {
 	if v.Type() == scorePairType {
-		fmt.Fprintf(b, "S(%d, %d)", RoundCoeff(v.Index(0).Float()), RoundCoeff(v.Index(1).Float()))
+		fmt.Fprintf(b, "S(%d, %d)", RoundCoeff(v.Field(0).Float()), RoundCoeff(v.Field(1).Float()))
 		return
 	}
 
@@ -294,6 +319,16 @@ func yieldFields(yield func(int, *float64) bool, cnt *int, v reflect.Value) bool
 			}
 		}
 
+	case reflect.Struct:
+		if v.Type() != scorePairType {
+			panic(fmt.Sprintf("invalid struct type %v", v.Type()))
+		}
+		for i := range v.NumField() {
+			if !yieldFields(yield, cnt, v.Field(i)) {
+				return false
+			}
+		}
+
 	case reflect.Float64:
 		// The coefficient fields are chess.Score, a defined type with
 		// float64 underlying type in the tuner build, so the pointer
@@ -364,6 +399,12 @@ func flatLen(t reflect.Type) int {
 	switch t.Kind() {
 	case reflect.Array:
 		return t.Len() * flatLen(t.Elem())
+	case reflect.Struct:
+		total := 0
+		for i := range t.NumField() {
+			total += flatLen(t.Field(i).Type)
+		}
+		return total
 	case reflect.Float64:
 		return 1
 	default:
