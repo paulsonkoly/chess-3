@@ -12,7 +12,7 @@ import (
 var KBCorners = [2][2]Square{{A1, H8}, {H1, A8}}
 
 func (e *Eval) kbnvk(b *board.Board) Score {
-	sp:= [Colors]Score{}
+	sp := [Colors]Score{}
 
 	const (
 		kingDistFactor   = 5

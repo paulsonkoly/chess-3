@@ -47,7 +47,7 @@ func (e *Eval) addPawns(b *board.Board, c *CoeffSet) {
 		pawns := b.Colors[color] & b.Pieces[Pawn]
 
 		dblCnt := e.doubledPawns(pawns, color).Count()
-		accum[color] = accum[color].Add(c.DoubledPawns.Mul(dblCnt) )
+		accum[color] = accum[color].Add(c.DoubledPawns.Mul(dblCnt))
 
 		isoCnt := e.isolatedPawns(pawns, color).Count()
 		accum[color] = accum[color].Add(c.IsolatedPawns.Mul(isoCnt))

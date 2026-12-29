@@ -142,8 +142,8 @@ func (e *Eval) addChecks(b *board.Board, c *CoeffSet) {
 		sc = (checks &^ eCover).Count()
 		uc = (checks & eCover).Count()
 
-		e.kingAttacks[color] = e.kingAttacks[color].Add(c.SafeChecks[Knight-Knight].Mul(sc))
-		e.kingAttacks[color] = e.kingAttacks[color].Add(c.UnsafeChecks[Knight-Knight].Mul(uc))
+		e.kingAttacks[color] = e.kingAttacks[color].Add(c.SafeChecks[0].Mul(sc))
+		e.kingAttacks[color] = e.kingAttacks[color].Add(c.UnsafeChecks[0].Mul(uc))
 	}
 }
 

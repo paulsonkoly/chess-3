@@ -45,4 +45,3 @@ func TestTaperedScore(t *testing.T) {
 		})
 	}
 }
-
