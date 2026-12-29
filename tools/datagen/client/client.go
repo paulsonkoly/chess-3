@@ -187,6 +187,8 @@ func generators(ctx context.Context, client *shim.Client, ds sampling.Combined, 
 
 		wg.Go(func() {
 			for {
+				s.Clear()
+
 				opening := og.Opening(ctx)
 				if opening == nil {
 					return
