@@ -38,12 +38,17 @@ func RookMoves(from Square, occ BitBoard) BitBoard {
 // PawnCaptureMoves is the bitboard set where the pawns of color color can
 // capture, from any of the squares set in b.
 func PawnCaptureMoves(b BitBoard, color Color) BitBoard {
-	return ((((b & ^AFileBB) << 7) | ((b & ^HFileBB) << 9)) >> (color << 4)) |
-		((((b & ^HFileBB) >> 7) | ((b & ^AFileBB) >> 9)) << (color.Flip() << 4))
+	if color == White {
+		return ((b &^ AFileBB) << 7) | ((b &^ HFileBB) << 9)
+	}
+	return ((b &^ HFileBB) >> 7) | ((b &^ AFileBB) >> 9)
 }
 
 // PawnSinglePushMoves is the bitboard set where the pawns of color color can
 // push a single square forward from any of the squares set in b.
 func PawnSinglePushMoves(b BitBoard, color Color) BitBoard {
-	return ((b)<<8)>>((color)<<4) | ((b)>>8)<<((color.Flip())<<4)
+	if color == White {
+		return b << 8
+	}
+	return b >> 8
 }
