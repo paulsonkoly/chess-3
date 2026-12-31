@@ -17,15 +17,18 @@ var Blend = [...]int{0, 0, 1, 1, 2, 4, 0}
 
 func (e *Eval) scaledScore(b *board.Board) Score {
 	// drawishness applied to EG score
-	e.sp[White][EG] = LowerScore(LiftScore(e.sp[White][EG]) * LiftScore(e.scaleFactor[White]) / MaxScaleFactor)
-	e.sp[Black][EG] = LowerScore(LiftScore(e.sp[Black][EG]) * LiftScore(e.scaleFactor[Black]) / MaxScaleFactor)
-	egScore := e.sp[b.STM][EG] - e.sp[b.STM.Flip()][EG]
+	var Scores [Colors]Score
+	Scores[White] = LowerScore((LiftScore(e.sp[White].Lo()) * LiftScore(e.scaleFactor[White])) / MaxScaleFactor)
+	Scores[Black] = LowerScore((LiftScore(e.sp[Black].Lo()) * LiftScore(e.scaleFactor[Black])) / MaxScaleFactor)
 
-	return egScore
+	return Scores[b.STM] - Scores[b.STM.Flip()]
 }
 
 func (e *Eval) taperedScore(b *board.Board) Score {
-	mgScore := e.sp[b.STM][MG] - e.sp[b.STM.Flip()][MG]
+	var Scores [Colors]Score
+	Scores[White] = e.sp[White].Hi()
+	Scores[Black] = e.sp[Black].Hi()
+	mgScore := Scores[b.STM] - Scores[b.STM.Flip()]
 	egScore := e.scaledScore(b)
 
 	var phase int
@@ -38,8 +41,4 @@ func (e *Eval) taperedScore(b *board.Board) Score {
 
 	v := LiftScore(mgScore)*LiftScore(mgPhase) + LiftScore(egScore)*LiftScore(egPhase)
 	return LowerScore(v / MaxBlend)
-}
-
-func (e *Eval) endgameScore(b *board.Board) Score {
-	return e.sp[b.STM][EG] - e.sp[b.STM.Flip()][EG]
 }

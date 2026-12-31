@@ -12,25 +12,25 @@ func TestTaperedScore(t *testing.T) {
 	tests := [...]struct {
 		name   string
 		fen    string
-		scores [Colors][Phases]Score
+		scores [Colors]ScorePair
 		want   Score
 	}{
 		{
 			"empty board",
 			"4k3/8/8/8/8/8/8/4K3 w - - 0 1",
-			[Colors][Phases]Score{{20, 10}, {50, 60}},
+			[Colors]ScorePair{S(20, 10), S(50, 60)},
 			-50, // stm white, full EG: 10 - 60
 		},
 		{
 			"full board",
 			"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-			[Colors][Phases]Score{{20, 10}, {50, 60}},
+			[Colors]ScorePair{S(20, 10), S(50, 60)},
 			-30, // stm white, full MG: 20 - 50
 		},
 		{
 			"half full board",
 			"4k3/8/8/8/8/8/PPPPPPPP/RNBQKBNR b KQ - 0 1",
-			[Colors][Phases]Score{{20, 10}, {50, 60}},
+			[Colors]ScorePair{S(20, 10), S(50, 60)},
 			40, // stm black, half MG/EG: ((60 - 10) + (50 - 20))/2
 		},
 	}
@@ -42,43 +42,6 @@ func TestTaperedScore(t *testing.T) {
 			e.scaleFactor = [Colors]Score{MaxScaleFactor, MaxScaleFactor}
 			e.sp = tt.scores
 			assert.Equal(t, tt.want, e.taperedScore(b))
-		})
-	}
-}
-
-func TestEndgameScore(t *testing.T) {
-	tests := [...]struct {
-		name   string
-		fen    string
-		scores [Colors][Phases]Score
-		want   Score
-	}{
-		{
-			"empty board",
-			"4k3/8/8/8/8/8/8/4K3 w - - 0 1",
-			[Colors][Phases]Score{{20, 10}, {50, 60}},
-			-50, // 10-60
-		},
-		{
-			"full board",
-			"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-			[Colors][Phases]Score{{20, 10}, {50, 60}},
-			-50,
-		},
-		{
-			"half full board",
-			"4k3/8/8/8/8/8/PPPPPPPP/RNBQKBNR b KQ - 0 1",
-			[Colors][Phases]Score{{20, 10}, {50, 60}},
-			50, // 60-10
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			b := Must(board.FromFEN(tt.fen))
-			e := New()
-			e.sp = tt.scores
-			assert.Equal(t, tt.want, e.endgameScore(b))
 		})
 	}
 }

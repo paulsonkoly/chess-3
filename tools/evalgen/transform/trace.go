@@ -26,6 +26,7 @@ type Trace struct {
 type CoeffField struct {
 	Offset int
 	Dims   []int
+	Lanes  int
 }
 
 func NewTrace(pkg *packages.Package) (Trace, error) {
@@ -77,12 +78,12 @@ func buildCoeffLayout(file *ast.File) (map[string]CoeffField, []string, int, err
 	offset := 0
 
 	for _, field := range coeffSet.Fields.List {
-		dims, err := arrayDimensions(field.Type)
+		dims, lanes, err := arrayDimensions(field.Type)
 		if err != nil {
 			return nil, nil, 0, err
 		}
 
-		size := 1
+		size := lanes
 		for _, dim := range dims {
 			size *= dim
 		}
@@ -91,6 +92,7 @@ func buildCoeffLayout(file *ast.File) (map[string]CoeffField, []string, int, err
 			layout[name.Name] = CoeffField{
 				Offset: offset,
 				Dims:   dims,
+				Lanes:  lanes,
 			}
 			order = append(order, name.Name)
 			offset += size
@@ -100,38 +102,42 @@ func buildCoeffLayout(file *ast.File) (map[string]CoeffField, []string, int, err
 	return layout, order, offset, nil
 }
 
-func arrayDimensions(expr ast.Expr) ([]int, error) {
+func arrayDimensions(expr ast.Expr) ([]int, int, error) {
 	switch t := expr.(type) {
 	case *ast.ArrayType:
 		if t.Len == nil {
-			return nil, fmt.Errorf("slice found where coefficient array expected")
+			return nil, 0, fmt.Errorf("slice found where coefficient array expected")
 		}
 
 		lit, ok := t.Len.(*ast.BasicLit)
 		if !ok || lit.Kind != token.INT {
-			return nil, fmt.Errorf("non-constant array dimension")
+			return nil, 0, fmt.Errorf("non-constant array dimension")
 		}
 
 		dim, err := strconv.Atoi(lit.Value)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 
-		inner, err := arrayDimensions(t.Elt)
+		inner, lanes, err := arrayDimensions(t.Elt)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 
-		return append([]int{dim}, inner...), nil
+		return append([]int{dim}, inner...), lanes, nil
 
 	case *ast.Ident:
-		if t.Name == "Score" {
-			return nil, nil
+		switch t.Name {
+		case "Score":
+			return nil, 1, nil
+		case "ScorePair":
+			return nil, 2, nil
+		default:
+			return nil, 0, fmt.Errorf("unexpected coefficient element type %s", t.Name)
 		}
-		return nil, fmt.Errorf("unexpected coefficient element type %s", t.Name)
 
 	default:
-		return nil, fmt.Errorf("unsupported coefficient type %T", expr)
+		return nil, 0, fmt.Errorf("unsupported coefficient type %T", expr)
 	}
 }
 
@@ -210,7 +216,21 @@ func (t Trace) transformStmtList(list *[]ast.Stmt, recv string, pkg *packages.Pa
 				return err
 			}
 
-			result = append(result, makeTouch(recv, index))
+			lanes := t.layout[access.field].Lanes
+			for lane := range lanes {
+				laneIndex := index
+				if lane > 0 {
+					laneIndex = &ast.BinaryExpr{
+						X:  laneIndex,
+						Op: token.ADD,
+						Y: &ast.BasicLit{
+							Kind:  token.INT,
+							Value: strconv.Itoa(lane),
+						},
+					}
+				}
+				result = append(result, makeTouch(recv, laneIndex))
+			}
 		}
 	}
 
@@ -344,7 +364,7 @@ func (t Trace) flattenIndex(access coeffAccess, info *types.Info) (ast.Expr, err
 	})
 
 	for i, index := range access.indices {
-		stride := 1
+		stride := layout.Lanes
 		for j := i + 1; j < len(layout.Dims); j++ {
 			stride *= layout.Dims[j]
 		}

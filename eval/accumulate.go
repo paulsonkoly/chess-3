@@ -7,13 +7,11 @@ import (
 )
 
 func (e *Eval) addPieceValue(color Color, pType Piece, c *CoeffSet) {
-	e.sp[color][MG] += c.PieceValues[MG][pType]
-	e.sp[color][EG] += c.PieceValues[EG][pType]
+	e.sp[color] = e.sp[color].Add(c.PieceValues[pType])
 }
 
 func (e *Eval) addTempo(b *board.Board, c *CoeffSet) {
-	e.sp[b.STM][MG] += c.TempoBonus[MG]
-	e.sp[b.STM][EG] += c.TempoBonus[EG]
+	e.sp[b.STM] = e.sp[b.STM].Add(c.TempoBonus)
 }
 
 func (e *Eval) addBishopPair(b *board.Board, c *CoeffSet) {
@@ -26,16 +24,15 @@ func (e *Eval) addBishopPair(b *board.Board, c *CoeffSet) {
 
 		// this fails in the rare case of having 2 matching colour complex bishops
 		if bishops >= 2 {
-			e.sp[color][MG] += c.BishopPair[pawns]
-			e.sp[color][EG] += c.BishopPair[pawns]
+			sp := S(c.BishopPair[pawns], c.BishopPair[pawns])
+			e.sp[color] = e.sp[color].Add(sp)
 		}
 	}
 }
 
 func (e *Eval) addKingNBAttack(color Color, pType Piece, attacks BitBoard, kingNB BitBoard, c *CoeffSet) {
 	if kingNB&attacks != 0 {
-		e.kingAttacks[color][MG] += c.KingAttackPieces[MG][pType-Knight]
-		e.kingAttacks[color][EG] += c.KingAttackPieces[EG][pType-Knight]
+		e.kingAttacks[color] = e.kingAttacks[color].Add(c.KingAttackPieces[pType-Knight])
 	}
 }
 
@@ -44,20 +41,24 @@ func (e *Eval) addPSqT(color Color, pType Piece, sq Square, c *CoeffSet) {
 		sq ^= 56 // upside down
 	}
 
-	ix := pType - 1
-
-	e.sp[color][MG] += c.PSqT[2*ix][sq]
-	e.sp[color][EG] += c.PSqT[2*ix+1][sq]
+	e.sp[color] = e.sp[color].Add(c.PSqT[pType-1][sq])
 }
 
 func (e *Eval) addKingAttacks() {
 	wKA := e.kingAttacks[White]
 	bKA := e.kingAttacks[Black]
+	wKaLo := wKA.Lo()
+	wKaHi := wKA.Hi()
+	bKaLo := bKA.Lo()
+	bKaHi := bKA.Hi()
 
-	e.sp[White][MG] += LowerScore((LiftScore(max(0, wKA[MG])) * LiftScore(wKA[MG])) / 128)
-	e.sp[Black][MG] += LowerScore((LiftScore(max(0, bKA[MG])) * LiftScore(bKA[MG])) / 128)
-	e.sp[White][EG] += LowerScore((LiftScore(max(0, wKA[EG])) * LiftScore(wKA[EG])) / 128)
-	e.sp[Black][EG] += LowerScore((LiftScore(max(0, bKA[EG])) * LiftScore(bKA[EG])) / 128)
+	wKaLo = LowerScore((LiftScore(max(0, wKaLo)) * LiftScore(wKaLo)) / 128)
+	wKaHi = LowerScore((LiftScore(max(0, wKaHi)) * LiftScore(wKaHi)) / 128)
+	e.sp[White] = e.sp[White].Add(S(wKaHi, wKaLo))
+
+	bKaLo = LowerScore((LiftScore(max(0, bKaLo)) * LiftScore(bKaLo)) / 128)
+	bKaHi = LowerScore((LiftScore(max(0, bKaHi)) * LiftScore(bKaHi)) / 128)
+	e.sp[Black] = e.sp[Black].Add(S(bKaHi, bKaLo))
 }
 
 func (e *Eval) addThreats(b *board.Board, c *CoeffSet) {
@@ -71,32 +72,30 @@ func (e *Eval) addThreats(b *board.Board, c *CoeffSet) {
 		spThreatened := attacks.PawnCaptureMoves(safe&pawns, color)
 		targets := b.Colors[color.Flip()] &^ b.Pieces[Pawn]
 
-		cnt := Score((spThreatened & targets).Count())
+		cnt := (spThreatened & targets).Count()
 
-		e.sp[color][MG] += c.SafePawnThreats[MG] * cnt
-		e.sp[color][EG] += c.SafePawnThreats[EG] * cnt
+		e.sp[color] = e.sp[color].Add(c.SafePawnThreats.Mul(cnt))
 
 		lesserAttackers := e.attacks[color][Pawn] & ^spThreatened // pawns to start with, but not double counting safe pawns.
 
 		// defended minors are threatened by pawns, undefended minors are theatened by anything
 		threatened := (defended & lesserAttackers) | undefendedAttacked
 		minors := (b.Pieces[Knight] | b.Pieces[Bishop]) & b.Colors[color.Flip()]
-		cnt = Score((threatened & minors).Count())
+		cnt = (threatened & minors).Count()
 
 		// defended rooks are threatened by anything but rooks and queens, undefended rooks threatened by anything
 		lesserAttackers |= e.attacks[color][Knight] | e.attacks[color][Bishop]
 		threatened = (defended & lesserAttackers) | undefendedAttacked
 		rooks := b.Pieces[Rook] & b.Colors[color.Flip()]
-		cnt += Score((threatened & rooks).Count())
+		cnt += (threatened & rooks).Count()
 
 		// defended queens are threatened by anything but queens, undefended queens threatened by anything
 		lesserAttackers |= e.attacks[color][Rook]
 		threatened = (defended & lesserAttackers) | undefendedAttacked
 		queens := b.Pieces[Queen] & b.Colors[color.Flip()]
-		cnt += Score((threatened & queens).Count())
+		cnt += (threatened & queens).Count()
 
-		e.sp[color][MG] += c.Threats[MG] * cnt
-		e.sp[color][EG] += c.Threats[EG] * cnt
+		e.sp[color] = e.sp[color].Add(c.Threats.Mul(cnt))
 	}
 }
 
@@ -112,51 +111,50 @@ func (e *Eval) addChecks(b *board.Board, c *CoeffSet) {
 		// Queen
 		eKAttack := eKBRays | eKRRays
 		checks := e.attacks[color][Queen] & eKAttack & ^b.Colors[color]
+		sc := (checks &^ eCover).Count()
+		uc := (checks & eCover).Count()
 
-		e.kingAttacks[color][MG] += c.SafeChecks[MG][Queen-Knight] * Score((checks &^ eCover).Count())
-		e.kingAttacks[color][EG] += c.SafeChecks[EG][Queen-Knight] * Score((checks &^ eCover).Count())
-		e.kingAttacks[color][MG] += c.UnsafeChecks[MG][Queen-Knight] * Score((checks & eCover).Count())
-		e.kingAttacks[color][EG] += c.UnsafeChecks[EG][Queen-Knight] * Score((checks & eCover).Count())
+		e.kingAttacks[color] = e.kingAttacks[color].Add(c.SafeChecks[Queen-Knight].Mul(sc))
+		e.kingAttacks[color] = e.kingAttacks[color].Add(c.UnsafeChecks[Queen-Knight].Mul(uc))
 
 		// Rook
 		eKAttack = eKRRays
 		checks = e.attacks[color][Rook] & eKAttack & ^b.Colors[color]
 
-		e.kingAttacks[color][MG] += c.SafeChecks[MG][Rook-Knight] * Score((checks &^ eCover).Count())
-		e.kingAttacks[color][EG] += c.SafeChecks[EG][Rook-Knight] * Score((checks &^ eCover).Count())
-		e.kingAttacks[color][MG] += c.UnsafeChecks[MG][Rook-Knight] * Score((checks & eCover).Count())
-		e.kingAttacks[color][EG] += c.UnsafeChecks[EG][Rook-Knight] * Score((checks & eCover).Count())
+		sc = (checks &^ eCover).Count()
+		uc = (checks & eCover).Count()
+
+		e.kingAttacks[color] = e.kingAttacks[color].Add(c.SafeChecks[Rook-Knight].Mul(sc))
+		e.kingAttacks[color] = e.kingAttacks[color].Add(c.UnsafeChecks[Rook-Knight].Mul(uc))
 
 		// Bishop
 		eKAttack = eKBRays
 		checks = e.attacks[color][Bishop] & eKAttack & ^b.Colors[color]
+		sc = (checks &^ eCover).Count()
+		uc = (checks & eCover).Count()
 
-		e.kingAttacks[color][MG] += c.SafeChecks[MG][Bishop-Knight] * Score((checks &^ eCover).Count())
-		e.kingAttacks[color][EG] += c.SafeChecks[EG][Bishop-Knight] * Score((checks &^ eCover).Count())
-		e.kingAttacks[color][MG] += c.UnsafeChecks[MG][Bishop-Knight] * Score((checks & eCover).Count())
-		e.kingAttacks[color][EG] += c.UnsafeChecks[EG][Bishop-Knight] * Score((checks & eCover).Count())
+		e.kingAttacks[color] = e.kingAttacks[color].Add(c.SafeChecks[Bishop-Knight].Mul(sc))
+		e.kingAttacks[color] = e.kingAttacks[color].Add(c.UnsafeChecks[Bishop-Knight].Mul(uc))
 
 		// Knight
 		eKAttack = attacks.KnightMoves(e.kings[color.Flip()].sq)
 		checks = e.attacks[color][Knight] & eKAttack & ^b.Colors[color]
+		sc = (checks &^ eCover).Count()
+		uc = (checks & eCover).Count()
 
-		e.kingAttacks[color][MG] += c.SafeChecks[MG][0] * Score((checks &^ eCover).Count())
-		e.kingAttacks[color][EG] += c.SafeChecks[EG][0] * Score((checks &^ eCover).Count())
-		e.kingAttacks[color][MG] += c.UnsafeChecks[MG][0] * Score((checks & eCover).Count())
-		e.kingAttacks[color][EG] += c.UnsafeChecks[EG][0] * Score((checks & eCover).Count())
+		e.kingAttacks[color] = e.kingAttacks[color].Add(c.SafeChecks[0].Mul(sc))
+		e.kingAttacks[color] = e.kingAttacks[color].Add(c.UnsafeChecks[0].Mul(uc))
 	}
 }
 
 func (e *Eval) addRookMobility(b *board.Board, color Color, attacks BitBoard, c *CoeffSet) {
 	mobCnt := (attacks & ^b.Colors[color]).Count()
 
-	e.sp[color][MG] += c.MobilityRook[MG][mobCnt]
-	e.sp[color][EG] += c.MobilityRook[EG][mobCnt]
+	e.sp[color] = e.sp[color].Add(c.MobilityRook[mobCnt])
 
 	// connected rooks
 	if attacks&b.Pieces[Rook]&b.Colors[color] != 0 {
-		e.sp[color][MG] += c.ConnectedRooks[MG]
-		e.sp[color][EG] += c.ConnectedRooks[EG]
+		e.sp[color] = e.sp[color].Add(c.ConnectedRooks)
 	}
 }
 
@@ -164,43 +162,38 @@ func (e *Eval) addRookFiles(b *board.Board, color Color, sq Square, c *CoeffSet)
 	file := FileBB(sq.File())
 
 	if file&b.Pieces[Pawn] == 0 {
-		e.sp[color][MG] += c.RookOnOpen[MG]
-		e.sp[color][EG] += c.RookOnOpen[EG]
+		e.sp[color] = e.sp[color].Add(c.RookOnOpen)
 	} else if file&b.Pieces[Pawn]&b.Colors[color] == 0 {
-		e.sp[color][MG] += c.RookOnSemiOpen[MG]
-		e.sp[color][EG] += c.RookOnSemiOpen[EG]
+		e.sp[color] = e.sp[color].Add(c.RookOnSemiOpen)
 	}
 }
 
 func (e *Eval) addBishopMobility(b *board.Board, color Color, attacks BitBoard, c *CoeffSet) {
 
 	mobCnt := (attacks & ^b.Colors[color]).Count()
-	e.sp[color][MG] += c.MobilityBishop[MG][mobCnt]
-	e.sp[color][EG] += c.MobilityBishop[EG][mobCnt]
+
+	e.sp[color] = e.sp[color].Add(c.MobilityBishop[mobCnt])
 }
 
 func (e *Eval) addBishopOutposts(color Color, sq Square, outposts BitBoard, c *CoeffSet) {
 	rank := sq.Rank().FromPerspectiveOf(color)
 	if sq.BB()&outposts != 0 && FourthRank <= rank && rank <= SixthRank {
-		e.sp[color][MG] += c.BishopOutpost[MG]
-		e.sp[color][EG] += c.BishopOutpost[EG]
+		e.sp[color] = e.sp[color].Add(c.BishopOutpost)
 	}
 }
 
 func (e *Eval) addKnightBehindPawn(b *board.Board, color Color, c *CoeffSet) {
 	pawnMask := attacks.PawnSinglePushMoves(b.Pieces[Pawn], color.Flip())
 	knights := b.Pieces[Knight] & b.Colors[color]
-	cnt := Score((pawnMask & knights).Count())
+	cnt := (pawnMask & knights).Count()
 
-	e.sp[color][MG] += c.KnightBehindPawn[MG] * cnt
-	e.sp[color][EG] += c.KnightBehindPawn[EG] * cnt
+	e.sp[color] = e.sp[color].Add(c.KnightBehindPawn.Mul(cnt))
 }
 
 func (e *Eval) addKnightMobility(b *board.Board, color Color, attacks BitBoard, c *CoeffSet) {
 	ePCover := e.attacks[color.Flip()][Pawn]
 	mobCnt := (attacks & ^b.Colors[color] & ^ePCover).Count()
-	e.sp[color][MG] += c.MobilityKnight[MG][mobCnt]
-	e.sp[color][EG] += c.MobilityKnight[EG][mobCnt]
+	e.sp[color] = e.sp[color].Add(c.MobilityKnight[mobCnt])
 }
 
 // the player's side of the board with the extra 2 central squares included at
@@ -215,7 +208,6 @@ func (e *Eval) addKnightOutposts(color Color, sq Square, outposts BitBoard, c *C
 		if color == White {
 			sq ^= 56
 		}
-		e.sp[color][MG] += c.KnightOutpost[MG][sq]
-		e.sp[color][EG] += c.KnightOutpost[EG][sq]
+		e.sp[color] = e.sp[color].Add(c.KnightOutpost[sq])
 	}
 }

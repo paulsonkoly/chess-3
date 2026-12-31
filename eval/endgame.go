@@ -12,7 +12,7 @@ import (
 var KBCorners = [2][2]Square{{A1, H8}, {H1, A8}}
 
 func (e *Eval) kbnvk(b *board.Board) Score {
-	e.sp = [Colors][Phases]Score{}
+	sp := [Colors]Score{}
 
 	const (
 		kingDistFactor   = 5
@@ -35,10 +35,10 @@ func (e *Eval) kbnvk(b *board.Board) Score {
 	strongKSq := (b.Pieces[King] & b.Colors[strongSide]).LowestSet()
 
 	// strong king far from weak king
-	e.sp[weakSide][EG] += Score(Chebyshev(weakKSq, strongKSq)) * kingDistFactor
+	sp[weakSide] += Score(Chebyshev(weakKSq, strongKSq)) * kingDistFactor
 
 	// knight far from weak king
-	e.sp[weakSide][EG] += Score(Chebyshev(weakKSq, knightSq)) * knightDistFactor
+	sp[weakSide] += Score(Chebyshev(weakKSq, knightSq)) * knightDistFactor
 
 	parity := bishopSq.Parity()
 	cornerDist := min(Chebyshev(weakKSq, KBCorners[parity][0]), Chebyshev(weakKSq, KBCorners[parity][1]))
@@ -46,9 +46,9 @@ func (e *Eval) kbnvk(b *board.Board) Score {
 	cornerDist = 7 - cornerDist
 	cornerDist *= cornerDist
 
-	e.sp[strongSide][EG] += base + Score(cornerDist)*cornerDistFactor
+	sp[strongSide] += base + Score(cornerDist)*cornerDistFactor
 
-	return e.endgameScore(b)
+	return sp[b.STM] - sp[b.STM.Flip()]
 }
 
 func (e *Eval) kpvk(b *board.Board, c *CoeffSet) Score {
@@ -62,7 +62,7 @@ func (e *Eval) kpvk(b *board.Board, c *CoeffSet) Score {
 	}
 	weakSide := strongSide.Flip()
 
-	e.sp = [Colors][2]Score{}
+	sp := [Colors]Score{}
 
 	pawnSq := pawn.LowestSet()
 
@@ -74,9 +74,9 @@ func (e *Eval) kpvk(b *board.Board, c *CoeffSet) Score {
 	// the king can support the pawn. (this might need reconsidering in the
 	// future).
 	pawnRank := pawnSq.Rank().FromPerspectiveOf(weakSide)
-	e.sp[strongSide][EG] = c.PieceValues[EG][Queen] - Score(pawnRank)*15
+	sp[strongSide] = c.PieceValues[Queen].Lo() - Score(pawnRank)*15
 
-	return e.endgameScore(b)
+	return sp[b.STM] - sp[b.STM.Flip()]
 }
 
 // kbpvk is the bishop+pawn endgame where a rook pawn draws if the opponent's
@@ -167,7 +167,7 @@ func (e *Eval) kbpvk(b *board.Board, c *CoeffSet) Score {
 }
 
 func (e *Eval) krpvkr(b *board.Board) Score {
-	e.sp = [Colors][Phases]Score{}
+	sp := [Colors]Score{}
 
 	const (
 		base                      = 190
@@ -190,19 +190,22 @@ func (e *Eval) krpvkr(b *board.Board) Score {
 	weakK := b.Pieces[King] & b.Colors[weakSide]
 	weakKSq := weakK.LowestSet()
 
-	e.sp[strongSide][EG] += Score(base)
-	e.sp[strongSide][EG] += Score(pawnSq.Rank().FromPerspectiveOf(strongSide)) * pawnAdvancementFactor
-	e.sp[strongSide][EG] += Score(7-Chebyshev(strongKSq, pawnSq)) * strongKingClosenessFactor
+	sp[strongSide] += Score(base)
+	sp[strongSide] += Score(pawnSq.Rank().FromPerspectiveOf(strongSide)) * pawnAdvancementFactor
+	sp[strongSide] += Score(7-Chebyshev(strongKSq, pawnSq)) * strongKingClosenessFactor
 
-	e.sp[weakSide][EG] += Score(7-Chebyshev(weakKSq, pawnSq)) * weakKClosenessFactor
+	sp[weakSide] += Score(7-Chebyshev(weakKSq, pawnSq)) * weakKClosenessFactor
 
 	// weak king in a position to intercept the pawn
 	area := frontFill(pawn|attacks.PawnCaptureMoves(pawn, strongSide), strongSide)
 	if weakK&area != 0 {
-		e.sp[weakSide][EG] += weakKIntercepting
+		sp[weakSide] += weakKIntercepting
 	}
 
+	// drawishness applied to EG score
 	scale := krpvkr.ScaleFactor(b)
-	e.scaleFactor = [Colors]Score{scale, scale}
-	return e.scaledScore(b)
+	sp[White] = LowerScore((LiftScore(sp[White]) * LiftScore(scale)) / MaxScaleFactor)
+	sp[Black] = LowerScore((LiftScore(sp[Black]) * LiftScore(scale)) / MaxScaleFactor)
+
+	return sp[b.STM] - sp[b.STM.Flip()]
 }

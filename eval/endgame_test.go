@@ -131,7 +131,7 @@ func TestKPvKWinningScores(t *testing.T) {
 		return -score
 	}
 
-	queenValue := Coefficients.PieceValues[EG][Queen]
+	queenValue := Coefficients.PieceValues[Queen].Lo()
 
 	e := New()
 	b := Must(board.FromFEN(positions[0]))
