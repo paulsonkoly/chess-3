@@ -42,15 +42,16 @@ const (
 
 func Run(args []string) int {
 	var (
-		epdFileName string
-		host        string
-		port        int
-		outFn       string
-		minKPProf   string
-		minKMProf   string
-		maxEpochs   int
-		numChunks   int
-		metricsPort int
+		epdFileName  string
+		host         string
+		port         int
+		outFn        string
+		minKPProf    string
+		minKMProf    string
+		maxEpochs    int
+		acceptStable int
+		numChunks    int
+		metricsPort  int
 	)
 
 	sFlags := flag.NewFlagSet("server", flag.ExitOnError)
@@ -61,6 +62,7 @@ func Run(args []string) int {
 	sFlags.StringVar(&minKPProf, "kpprof", "", "filename for gathering cpu profiling data from the mse minimization with k")
 	sFlags.StringVar(&minKMProf, "kmprof", "", "filename for gathering mem profiling data from the mse minimization with k")
 	sFlags.IntVar(&maxEpochs, "maxEpochs", 0, "number of epochs (0 disables)")
+	sFlags.IntVar(&acceptStable, "acceptStable", 0, "exit after coeff churn stable epochs reach this limit (0 disables)")
 	sFlags.IntVar(&numChunks, "chunks", 16, "number of chunks per batch")
 	sFlags.IntVar(&metricsPort, "metricsPort", 9111, "port for prometheus metrics endpoint (0 disables)")
 	sFlags.Parse(args)
@@ -76,6 +78,14 @@ func Run(args []string) int {
 		return app.ExitFailure
 	case maxEpochs == 0:
 		maxEpochs = math.MaxInt
+	}
+
+	switch {
+	case acceptStable < 0:
+		slog.Error("acceptStable negative", slog.Int("acceptStable", acceptStable))
+		return app.ExitFailure
+	case acceptStable == 0:
+		acceptStable = math.MaxInt
 	}
 
 	if numChunks <= 0 {
@@ -154,7 +164,8 @@ func Run(args []string) int {
 
 	eg.Go(func() error {
 		defer close(shutdown)
-		err := epdProcess(ctx, epdFileName, outFn, k, maxEpochs, numChunks, jobQueue, resultQueue)
+		config := runConfig{maxEpochs: maxEpochs, acceptStable: acceptStable, numChunks: numChunks}
+		err := epdProcess(ctx, epdFileName, outFn, k, config, jobQueue, resultQueue)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			return fmt.Errorf("epd process: %w", err)
 		}
@@ -282,13 +293,18 @@ func (b batchTracker) schedule() (chunkIx int, ok bool) {
 	return -1, false
 }
 
+type runConfig struct {
+	maxEpochs    int
+	acceptStable int
+	numChunks    int
+}
+
 func epdProcess(
 	ctx context.Context,
 	fn,
 	outFn string,
 	k float64,
-	maxEpochs int,
-	numChunks int,
+	config runConfig,
 	jobQueue chan<- shim.Job,
 	resultQueue <-chan shim.Result,
 ) error {
@@ -334,11 +350,15 @@ func epdProcess(
 		return fmt.Errorf("epd file open: %w", err)
 	}
 
+	numChunks := config.numChunks
+	maxEpochs := config.maxEpochs
+	acceptStable := config.acceptStable
+
 	numBatches := (chunker.LineCount() + tuning.NumLinesInBatch - 1) / tuning.NumLinesInBatch
 	chunkSize := (tuning.NumLinesInBatch + numChunks - 1) / numChunks
 	tunerBatchesPerEpoch.Set(float64(numBatches))
 
-	for epoch := 1; epoch <= maxEpochs; {
+	for epoch := 1; epoch <= maxEpochs && stableEpochs < acceptStable; {
 		slog.Info("epoch update", slog.Int("epoch", epoch))
 
 		epochStart := time.Now()
