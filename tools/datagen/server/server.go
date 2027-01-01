@@ -47,7 +47,12 @@ func Run(config *config.Config, args []string) int {
 	sFlags.StringVar(&serverConfig.GrpcHost, "grpcHost", "0.0.0.0", "grpc address to bind")
 	sFlags.StringVar(&serverConfig.epd, "epd", "", "epd file name for the final positions database")
 	sFlags.IntVar(&serverConfig.positions, "positions", 0, "stop after this many positions have been written, 0 disables")
-	sFlags.IntVar(&serverConfig.slack, "slack", 0, "accept while a bucket is at most this far above the least filled one, bounds the final imbalance at slack+1; 0 is the strict balance policy")
+	sFlags.IntVar(
+		&serverConfig.slack,
+		"slack",
+		0,
+		"accept while a bucket is at most slack above the least filled one, bounds imbalance at slack+1; 0 is strict",
+	)
 	sFlags.Uint64Var(
 		&serverConfig.openingSeed,
 		"openingSeed",
@@ -60,25 +65,60 @@ func Run(config *config.Config, args []string) int {
 
 	sFlags.BoolVar(&serverConfig.Draw, "draw", true, "enable draw adjudication")
 	sFlags.IntVar(&serverConfig.DrawAfter, "drawAfter", 40, "enables draw adjudication after this many moves")
-	sFlags.IntVar(&serverConfig.DrawMargin, "drawMargin", 50, "position considered draw with this margin in adjudication (cp)")
+	sFlags.IntVar(
+		&serverConfig.DrawMargin,
+		"drawMargin",
+		50,
+		"position considered draw with this margin in adjudication (cp)",
+	)
 	sFlags.IntVar(&serverConfig.DrawCount, "drawCount", 4, "number of positions drawn back to back for adjudication")
 
 	sFlags.BoolVar(&serverConfig.Win, "win", true, "enable win adjudication")
 	sFlags.IntVar(&serverConfig.WinAfter, "winAfter", 40, "enables win adjudication after this many moves")
-	sFlags.IntVar(&serverConfig.WinMargin, "winMargin", 600, "positions considered win with this margin in adjudication (cp)")
+	sFlags.IntVar(
+		&serverConfig.WinMargin,
+		"winMargin",
+		600,
+		"positions considered win with this margin in adjudication (cp)",
+	)
 	sFlags.IntVar(&serverConfig.WinCount, "winCount", 4, "number of positions won back to back for adjudication")
 
 	sFlags.IntVar(&serverConfig.OpeningDepth, "openingDepth", 8, "number of random generated opening moves")
-	sFlags.IntVar(&serverConfig.OpeningMargin, "openingMargin", -1, "margin for what's considered to be balanced opening, -1 to disable (cp)")
-	sFlags.BoolVar(&serverConfig.OpeningAlternate, "openingAlternate", false, "alternate opening depth between openingDepth and openingDepth+1")
+	sFlags.IntVar(
+		&serverConfig.OpeningMargin,
+		"openingMargin",
+		-1,
+		"margin for what's considered to be balanced opening, -1 to disable (cp)",
+	)
+	sFlags.BoolVar(
+		&serverConfig.OpeningAlternate,
+		"openingAlternate",
+		false,
+		"alternate opening depth between openingDepth and openingDepth+1",
+	)
 
-	sFlags.BoolVar(&serverConfig.FilterNoisy, "filterNoisy", true, "omit noisy positions (captures, promotions) from the output")
+	sFlags.BoolVar(
+		&serverConfig.FilterNoisy,
+		"filterNoisy",
+		true,
+		"omit noisy positions (captures, promotions) from the output",
+	)
 	sFlags.BoolVar(&serverConfig.FilterMate, "filterMate", true, "omit positions with a mate score from the output")
-	sFlags.BoolVar(&serverConfig.FilterInCheck, "filterInCheck", true, "omit positions where the side to move is in check from the output")
+	sFlags.BoolVar(
+		&serverConfig.FilterInCheck,
+		"filterInCheck",
+		true,
+		"omit positions where the side to move is in check from the output",
+	)
 
 	sFlags.IntVar(&serverConfig.SamplePerGame, "samplePerGame", 15, "sample this many positions per game, 0 disables")
 
-	sFlags.BoolVar(&serverConfig.TBCorrect, "tbCorrect", false, "correct WDL labels with the syzygy tablebase, clients must be given tbPath")
+	sFlags.BoolVar(
+		&serverConfig.TBCorrect,
+		"tbCorrect",
+		false,
+		"correct WDL labels with the syzygy tablebase, clients must be given tbPath",
+	)
 
 	sFlags.BoolVar(&serverConfig.SamplePhase, "samplePhase", true, "sample positions for game phase")
 	sFlags.BoolVar(&serverConfig.SampleOutcome, "sampleOutcome", true, "sample positions for outcome")
@@ -109,19 +149,23 @@ func Run(config *config.Config, args []string) int {
 	defer sigCleanup()
 
 	ds := make([]sampling.Discretiser, 0)
+	names := make([]string, 0)
+	add := func(name string, d sampling.Discretiser) {
+		names = append(names, name)
+		ds = append(ds, d)
+	}
 
 	if serverConfig.SampleImbalance {
-		ds = append(ds, sampling.Imbalance{})
+		add("imbalance", sampling.Imbalance{})
 	}
 	if serverConfig.SamplePhase {
-		ds = append(ds, sampling.Phase{})
+		add("phase", sampling.Phase{})
 	}
 	if serverConfig.SampleOutcome {
-		ds = append(ds, sampling.Outcome{})
+		add("outcome", sampling.Outcome{})
 	}
 
-	combined := sampling.NewCombined(ds...)
-	counters := make([]int, combined.Dim())
+	counters := sampling.NewCounters(ds)
 
 	positionsIn := make(chan *shim.Positions, positionsQueueDepth)
 	bucketsOut := make(chan *shim.Buckets, bucketsQueueDepth)
@@ -142,7 +186,7 @@ func Run(config *config.Config, args []string) int {
 
 	eg.Go(func() error {
 		defer close(shutdown)
-		err := epdWriter(ctx, out, counters, serverConfig.positions, serverConfig.slack, positionsIn, bucketsOut)
+		err := epdWriter(ctx, out, names, counters, serverConfig.positions, serverConfig.slack, positionsIn, bucketsOut)
 		// the writer owns the stop conditions: target reached or a write
 		// failure stops the rest of the server, not just the writer
 		cancel()
@@ -231,7 +275,16 @@ func Run(config *config.Config, args []string) int {
 	return 0
 }
 
-func epdWriter(ctx context.Context, out io.Writer, counters []int, target int, slack int, input <-chan *shim.Positions, output chan<- *shim.Buckets) (err error) {
+func epdWriter(
+	ctx context.Context,
+	out io.Writer,
+	names []string,
+	counters [][]int,
+	target int,
+	slack int,
+	input <-chan *shim.Positions,
+	output chan<- *shim.Buckets,
+) (err error) {
 	outB := bufio.NewWriter(out)
 	defer func() {
 		if flushErr := outB.Flush(); err == nil {
@@ -239,7 +292,7 @@ func epdWriter(ctx context.Context, out io.Writer, counters []int, target int, s
 		}
 	}()
 
-	bucketsInit(len(counters))
+	bucketsInit(names, counters)
 
 	written := 0
 
@@ -251,34 +304,47 @@ func epdWriter(ctx context.Context, out io.Writer, counters []int, target int, s
 			positionsReceived.Add(float64(len(batch.Positions)))
 
 			for _, p := range batch.Positions {
-				if p.BinIx >= len(counters) {
+				if len(p.Buckets) != len(counters) {
 					continue
 				}
 
-				bucketReceivedCounter(p.BinIx).Inc()
-
-				if counters[p.BinIx] <= slices.Min(counters)+slack {
-					counters[p.BinIx]++
-
-					positionsWritten.Inc()
-					bucketGauge(p.BinIx).Set(float64(counters[p.BinIx]))
-
-					if _, err := fmt.Fprintf(outB, "%s; %.1f\n", p.FEN, wdlToEPD(p.WDL)); err != nil {
-						return err
-					}
-
-					written++
-					if target > 0 && written >= target {
-						break
+				for d, b := range p.Buckets {
+					if b < 0 || b >= len(counters[d]) {
+						goto nextPosition
 					}
 				}
+
+				for d, b := range p.Buckets {
+					bucketReceivedCounter(names[d], b).Inc()
+				}
+
+				for d, b := range p.Buckets {
+					if counters[d][b] > slices.Min(counters[d])+slack {
+						goto nextPosition
+					}
+				}
+
+				for d, b := range p.Buckets {
+					counters[d][b]++
+					bucketGauge(names[d], b).Set(float64(counters[d][b]))
+				}
+
+				positionsWritten.Inc()
+
+				if _, err := fmt.Fprintf(outB, "%s; %.1f\n", p.FEN, wdlToEPD(p.WDL)); err != nil {
+					return err
+				}
+
+				written++
+				if target > 0 && written >= target {
+					break
+				}
+			nextPosition:
+				continue
 			}
 
-			// reply to the in flight SendPositions call even when the target
-			// was hit inside this batch, so the handler never waits on a
-			// writer that has already exited
 			select {
-			case output <- &shim.Buckets{Count: snapshot(counters)}:
+			case output <- shim.NewBuckets(counters):
 			case <-ctx.Done():
 				return nil
 			}
@@ -289,14 +355,6 @@ func epdWriter(ctx context.Context, out io.Writer, counters []int, target int, s
 			}
 		}
 	}
-}
-
-func snapshot(counters []int) []int32 {
-	out := make([]int32, len(counters))
-	for i, c := range counters {
-		out[i] = int32(c)
-	}
-	return out
 }
 
 func wdlToEPD(wdl shim.WDL) float64 {

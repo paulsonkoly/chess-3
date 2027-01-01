@@ -20,7 +20,7 @@ type GameGen struct {
 	recordedAt []int
 	config     *ClientConfig
 	tb         *Tablebase
-	ds         sampling.Combined
+	ds         []sampling.Discretiser
 }
 
 type reversal struct {
@@ -28,7 +28,7 @@ type reversal struct {
 	rev board.Reverse
 }
 
-func NewGameGen(search *search.Search, config *ClientConfig, tb *Tablebase, ds sampling.Combined) *GameGen {
+func NewGameGen(search *search.Search, config *ClientConfig, tb *Tablebase, ds []sampling.Discretiser) *GameGen {
 	return &GameGen{
 		positions: make([]shim.Position, 0),
 		search:    search,
@@ -145,6 +145,14 @@ func (gg *GameGen) Game(ctx context.Context, b *board.Board) []shim.Position {
 }
 
 func (gg *GameGen) annotate(b *board.Board, result shim.WDL) {
+	n := len(gg.ds)
+	if n > 0 {
+		bins := make([]int, len(gg.positions)*n)
+		for i := range gg.positions {
+			gg.positions[i].Buckets = bins[i*n : (i+1)*n]
+		}
+	}
+
 	j := len(gg.reversals)
 	for i := len(gg.positions) - 1; i >= 0; i-- {
 		for j > gg.recordedAt[i] {
@@ -162,6 +170,9 @@ func (gg *GameGen) annotate(b *board.Board, result shim.WDL) {
 		b.ResetFifty()
 		gg.positions[i].FEN = b.FEN()
 		gg.positions[i].WDL = wdl
-		gg.positions[i].BinIx = gg.ds.Value(sampling.BWDL{B: b, WDL: wdl})
+		bwdl := sampling.BWDL{B: b, WDL: wdl}
+		for d, ds := range gg.ds {
+			gg.positions[i].Buckets[d] = ds.Value(bwdl)
+		}
 	}
 }

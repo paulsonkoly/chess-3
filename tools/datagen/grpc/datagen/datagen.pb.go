@@ -391,7 +391,7 @@ type Position struct {
 	Wdl           int32                  `protobuf:"varint,2,opt,name=wdl,proto3" json:"wdl,omitempty"`
 	BestMove      int32                  `protobuf:"varint,3,opt,name=best_move,json=bestMove,proto3" json:"best_move,omitempty"`
 	Score         int32                  `protobuf:"varint,4,opt,name=score,proto3" json:"score,omitempty"`
-	Bucket        int32                  `protobuf:"varint,5,opt,name=bucket,proto3" json:"bucket,omitempty"`
+	Buckets       []int32                `protobuf:"varint,5,rep,packed,name=buckets,proto3" json:"buckets,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -454,23 +454,67 @@ func (x *Position) GetScore() int32 {
 	return 0
 }
 
-func (x *Position) GetBucket() int32 {
+func (x *Position) GetBuckets() []int32 {
 	if x != nil {
-		return x.Bucket
+		return x.Buckets
 	}
-	return 0
+	return nil
 }
 
-type Buckets struct {
+type SamplerCounts struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Count         []int32                `protobuf:"varint,1,rep,packed,name=count,proto3" json:"count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
+func (x *SamplerCounts) Reset() {
+	*x = SamplerCounts{}
+	mi := &file_protos_datagen_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SamplerCounts) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SamplerCounts) ProtoMessage() {}
+
+func (x *SamplerCounts) ProtoReflect() protoreflect.Message {
+	mi := &file_protos_datagen_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SamplerCounts.ProtoReflect.Descriptor instead.
+func (*SamplerCounts) Descriptor() ([]byte, []int) {
+	return file_protos_datagen_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SamplerCounts) GetCount() []int32 {
+	if x != nil {
+		return x.Count
+	}
+	return nil
+}
+
+type Buckets struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Samplers      []*SamplerCounts       `protobuf:"bytes,1,rep,name=samplers,proto3" json:"samplers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
 func (x *Buckets) Reset() {
 	*x = Buckets{}
-	mi := &file_protos_datagen_proto_msgTypes[6]
+	mi := &file_protos_datagen_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -482,7 +526,7 @@ func (x *Buckets) String() string {
 func (*Buckets) ProtoMessage() {}
 
 func (x *Buckets) ProtoReflect() protoreflect.Message {
-	mi := &file_protos_datagen_proto_msgTypes[6]
+	mi := &file_protos_datagen_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -495,12 +539,12 @@ func (x *Buckets) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Buckets.ProtoReflect.Descriptor instead.
 func (*Buckets) Descriptor() ([]byte, []int) {
-	return file_protos_datagen_proto_rawDescGZIP(), []int{6}
+	return file_protos_datagen_proto_rawDescGZIP(), []int{7}
 }
 
-func (x *Buckets) GetCount() []int32 {
+func (x *Buckets) GetSamplers() []*SamplerCounts {
 	if x != nil {
-		return x.Count
+		return x.Samplers
 	}
 	return nil
 }
@@ -547,15 +591,17 @@ const file_protos_datagen_proto_rawDesc = "" +
 	"\x0esample_outcome\x18\x14 \x01(\bR\rsampleOutcome\x12)\n" +
 	"\x10sample_imbalance\x18\x15 \x01(\bR\x0fsampleImbalance\"<\n" +
 	"\tPositions\x12/\n" +
-	"\tpositions\x18\x01 \x03(\v2\x11.datagen.PositionR\tpositions\"y\n" +
+	"\tpositions\x18\x01 \x03(\v2\x11.datagen.PositionR\tpositions\"{\n" +
 	"\bPosition\x12\x10\n" +
 	"\x03fen\x18\x01 \x01(\tR\x03fen\x12\x10\n" +
 	"\x03wdl\x18\x02 \x01(\x05R\x03wdl\x12\x1b\n" +
 	"\tbest_move\x18\x03 \x01(\x05R\bbestMove\x12\x14\n" +
-	"\x05score\x18\x04 \x01(\x05R\x05score\x12\x16\n" +
-	"\x06bucket\x18\x05 \x01(\x05R\x06bucket\"\x1f\n" +
-	"\aBuckets\x12\x14\n" +
-	"\x05count\x18\x01 \x03(\x05R\x05count2\xbc\x01\n" +
+	"\x05score\x18\x04 \x01(\x05R\x05score\x12\x18\n" +
+	"\abuckets\x18\x05 \x03(\x05R\abuckets\"%\n" +
+	"\rSamplerCounts\x12\x14\n" +
+	"\x05count\x18\x01 \x03(\x05R\x05count\"=\n" +
+	"\aBuckets\x122\n" +
+	"\bsamplers\x18\x01 \x03(\v2\x16.datagen.SamplerCountsR\bsamplers2\xbc\x01\n" +
 	"\aDatagen\x12D\n" +
 	"\x11RequestOpeningKey\x12\x1a.datagen.OpeningKeyRequest\x1a\x13.datagen.OpeningKey\x124\n" +
 	"\tGetConfig\x12\x16.datagen.ConfigRequest\x1a\x0f.datagen.Config\x125\n" +
@@ -573,7 +619,7 @@ func file_protos_datagen_proto_rawDescGZIP() []byte {
 	return file_protos_datagen_proto_rawDescData
 }
 
-var file_protos_datagen_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_protos_datagen_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_protos_datagen_proto_goTypes = []any{
 	(*OpeningKeyRequest)(nil), // 0: datagen.OpeningKeyRequest
 	(*OpeningKey)(nil),        // 1: datagen.OpeningKey
@@ -581,21 +627,23 @@ var file_protos_datagen_proto_goTypes = []any{
 	(*Config)(nil),            // 3: datagen.Config
 	(*Positions)(nil),         // 4: datagen.Positions
 	(*Position)(nil),          // 5: datagen.Position
-	(*Buckets)(nil),           // 6: datagen.Buckets
+	(*SamplerCounts)(nil),     // 6: datagen.SamplerCounts
+	(*Buckets)(nil),           // 7: datagen.Buckets
 }
 var file_protos_datagen_proto_depIdxs = []int32{
 	5, // 0: datagen.Positions.positions:type_name -> datagen.Position
-	0, // 1: datagen.Datagen.RequestOpeningKey:input_type -> datagen.OpeningKeyRequest
-	2, // 2: datagen.Datagen.GetConfig:input_type -> datagen.ConfigRequest
-	4, // 3: datagen.Datagen.SendPositions:input_type -> datagen.Positions
-	1, // 4: datagen.Datagen.RequestOpeningKey:output_type -> datagen.OpeningKey
-	3, // 5: datagen.Datagen.GetConfig:output_type -> datagen.Config
-	6, // 6: datagen.Datagen.SendPositions:output_type -> datagen.Buckets
-	4, // [4:7] is the sub-list for method output_type
-	1, // [1:4] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	6, // 1: datagen.Buckets.samplers:type_name -> datagen.SamplerCounts
+	0, // 2: datagen.Datagen.RequestOpeningKey:input_type -> datagen.OpeningKeyRequest
+	2, // 3: datagen.Datagen.GetConfig:input_type -> datagen.ConfigRequest
+	4, // 4: datagen.Datagen.SendPositions:input_type -> datagen.Positions
+	1, // 5: datagen.Datagen.RequestOpeningKey:output_type -> datagen.OpeningKey
+	3, // 6: datagen.Datagen.GetConfig:output_type -> datagen.Config
+	7, // 7: datagen.Datagen.SendPositions:output_type -> datagen.Buckets
+	5, // [5:8] is the sub-list for method output_type
+	2, // [2:5] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_protos_datagen_proto_init() }
@@ -609,7 +657,7 @@ func file_protos_datagen_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_protos_datagen_proto_rawDesc), len(file_protos_datagen_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

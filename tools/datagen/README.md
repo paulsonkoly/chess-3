@@ -65,7 +65,7 @@ Usage of server:
   -samplePhase
     	sample positions for game phase (default true)
   -slack int
-    	accept while a bucket is at most this far above the least filled one, bounds the final imbalance at slack+1; 0 is the strict balance policy
+    	accept while a bucket is at most slack above the least filled one, bounds imbalance at slack+1; 0 is strict
   -softNodes int
     	soft node count for search (default 15000)
   -tbCorrect
@@ -87,7 +87,7 @@ Usage of client:
   -grpcHost string
     	grpc host to dial
   -openingBook string
-    	path to an epd opening book of endgame positions, empty disables; every thread starts every game from a book position
+    	path to an epd opening book of endgame positions, empty disables
   -tbPath string
     	path to the syzygy tablebase directory for WDL correction, empty to disable
   -threads int

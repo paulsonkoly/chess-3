@@ -10,17 +10,21 @@ import (
 
 type Buckets struct {
 	sync.RWMutex
-	counters []int
+	counters [][]int
 }
 
 var buckets Buckets
 
-func (b *Buckets) Snapshot() []int {
+func (b *Buckets) Snapshot() [][]int {
 	b.RLock()
 	defer b.RUnlock()
 
-	out := make([]int, len(b.counters))
-	copy(out, b.counters)
+	out := make([][]int, len(b.counters))
+	for i, c := range b.counters {
+		row := make([]int, len(c))
+		copy(row, c)
+		out[i] = row
+	}
 	return out
 }
 
@@ -28,77 +32,76 @@ func (b *Buckets) Update(snap shim.Buckets) error {
 	b.Lock()
 	defer b.Unlock()
 
-	if len(snap.Count) == 0 {
+	if snap.Len() == 0 {
 		return nil
 	}
 
-	if len(snap.Count) != len(b.counters) {
-		return fmt.Errorf("buckets: server snapshot size %d does not match %d", len(snap.Count), len(b.counters))
+	if snap.Len() != len(b.counters) {
+		return fmt.Errorf("buckets: server snapshot size %d does not match %d", snap.Len(), len(b.counters))
 	}
 
-	for i, c := range snap.Count {
-		b.counters[i] = int(c)
+	for i := range b.counters {
+		if snap.Dim(i) != len(b.counters[i]) {
+			return fmt.Errorf(
+				"buckets: server snapshot sampler %d size %d does not match %d",
+				i,
+				snap.Dim(i),
+				len(b.counters[i]),
+			)
+		}
+	}
+
+	for i := range b.counters {
+		for j := range b.counters[i] {
+			b.counters[i][j] = snap.At(i, j)
+		}
 	}
 
 	return nil
 }
 
-func selectPositions(positions []shim.Position, counters []int, k int, rnd *rand.Rand) []shim.Position {
-	if k <= 0 || len(positions) <= k {
+func selectPositions(positions []shim.Position, counters [][]int, keep int, rnd *rand.Rand) []shim.Position {
+	if keep <= 0 || len(positions) <= keep {
 		return positions
 	}
 
-	local := make([]int, len(counters))
-	copy(local, counters)
-
-	maxBin := len(counters) - 1
-	for _, p := range positions {
-		maxBin = max(maxBin, p.BinIx)
-	}
-	byBin := make([][]int, maxBin+1)
-	for i, p := range positions {
-		byBin[p.BinIx] = append(byBin[p.BinIx], i)
-	}
-
 	chosen := make([]bool, len(positions))
-	bestBins := make([]int, 0, len(byBin))
-	kept := 0
-
-	for kept < k {
-		bestBins = bestBins[:0]
-		minCnt := -1
-		for bin, ixs := range byBin {
-			if len(ixs) == 0 {
+	for range keep {
+		best := -1
+		bestScore := 0
+		ties := 0
+		for i, p := range positions {
+			if chosen[i] {
 				continue
 			}
+			score := 0
+			for d, b := range p.Buckets {
+				score += counters[d][b]
+			}
 			switch {
-			case minCnt == -1 || local[bin] < minCnt:
-				minCnt = local[bin]
-				bestBins = bestBins[:0]
-				bestBins = append(bestBins, bin)
-			case local[bin] == minCnt:
-				bestBins = append(bestBins, bin)
+			case best < 0 || score < bestScore:
+				best = i
+				bestScore = score
+				ties = 1
+			case score == bestScore:
+				ties++
+				if rnd.IntN(ties) == 0 {
+					best = i
+				}
 			}
 		}
 
-		bin := bestBins[rnd.IntN(len(bestBins))]
-
-		ixs := byBin[bin]
-		j := rnd.IntN(len(ixs))
-		chosen[ixs[j]] = true
-		kept++
-
-		ixs[j] = ixs[len(ixs)-1]
-		byBin[bin] = ixs[:len(ixs)-1]
-		local[bin]++
+		chosen[best] = true
+		for d, b := range positions[best].Buckets {
+			counters[d][b]++
+		}
 	}
 
-	out := make([]shim.Position, 0, kept)
+	out := make([]shim.Position, 0, keep)
 	for i, p := range positions {
 		if chosen[i] {
 			out = append(out, p)
 		}
 	}
-
 	return out
 }

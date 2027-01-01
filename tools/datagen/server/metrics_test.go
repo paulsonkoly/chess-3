@@ -22,61 +22,71 @@ func TestMetricsEpdWriterCounts(t *testing.T) {
 	out, err := os.Create(epdPath)
 	require.NoError(t, err)
 
-	counters := make([]int, 3)
+	names := []string{"phase", "outcome"}
+	counters := [][]int{make([]int, 2), make([]int, 3)}
 	input := make(chan *shim.Positions)
 	output := make(chan *shim.Buckets)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- epdWriter(ctx, out, counters, 0, 0, input, output) }()
+	go func() { done <- epdWriter(ctx, out, names, counters, 0, 0, input, output) }()
 
 	beforeReceived := testutil.ToFloat64(positionsReceived)
 	beforeWritten := testutil.ToFloat64(positionsWritten)
-	beforeB0 := testutil.ToFloat64(bucketGauge(0))
-	beforeB1 := testutil.ToFloat64(bucketGauge(1))
-	beforeB2 := testutil.ToFloat64(bucketGauge(2))
-	beforeR0 := testutil.ToFloat64(bucketReceivedCounter(0))
-	beforeR1 := testutil.ToFloat64(bucketReceivedCounter(1))
-	beforeR2 := testutil.ToFloat64(bucketReceivedCounter(2))
+	beforeP0 := testutil.ToFloat64(bucketGauge("phase", 0))
+	beforeP1 := testutil.ToFloat64(bucketGauge("phase", 1))
+	beforeO0 := testutil.ToFloat64(bucketGauge("outcome", 0))
+	beforeO1 := testutil.ToFloat64(bucketGauge("outcome", 1))
+	beforeO2 := testutil.ToFloat64(bucketGauge("outcome", 2))
+	beforeRP0 := testutil.ToFloat64(bucketReceivedCounter("phase", 0))
+	beforeRP1 := testutil.ToFloat64(bucketReceivedCounter("phase", 1))
+	beforeRO0 := testutil.ToFloat64(bucketReceivedCounter("outcome", 0))
+	beforeRO1 := testutil.ToFloat64(bucketReceivedCounter("outcome", 1))
+	beforeRO2 := testutil.ToFloat64(bucketReceivedCounter("outcome", 2))
 
 	input <- &shim.Positions{Positions: []shim.Position{
-		{FEN: "a", WDL: shim.Draw, BinIx: 0},
-		{FEN: "b", WDL: shim.Draw, BinIx: 1},
-		{FEN: "c", WDL: shim.Draw, BinIx: 1},
-		{FEN: "x", WDL: shim.Draw, BinIx: 5},
+		{FEN: "a", WDL: shim.Draw, Buckets: []int{0, 0}},
+		{FEN: "b", WDL: shim.Draw, Buckets: []int{1, 0}},
+		{FEN: "c", WDL: shim.Draw, Buckets: []int{0, 1}},
+		{FEN: "x", WDL: shim.Draw, Buckets: []int{5, 0}},
 	}}
 	<-output
 
 	assert.Equal(t, float64(4), testutil.ToFloat64(positionsReceived)-beforeReceived)
-	assert.Equal(t, float64(2), testutil.ToFloat64(positionsWritten)-beforeWritten)
-	assert.Equal(t, float64(1), testutil.ToFloat64(bucketGauge(0))-beforeB0)
-	assert.Equal(t, float64(1), testutil.ToFloat64(bucketGauge(1))-beforeB1)
-	assert.Equal(t, float64(0), testutil.ToFloat64(bucketGauge(2))-beforeB2)
-	assert.Equal(t, float64(1), testutil.ToFloat64(bucketReceivedCounter(0))-beforeR0)
-	assert.Equal(t, float64(2), testutil.ToFloat64(bucketReceivedCounter(1))-beforeR1)
-	assert.Equal(t, float64(0), testutil.ToFloat64(bucketReceivedCounter(2))-beforeR2)
+	assert.Equal(t, float64(1), testutil.ToFloat64(positionsWritten)-beforeWritten)
+	assert.Equal(t, float64(1), testutil.ToFloat64(bucketGauge("phase", 0))-beforeP0)
+	assert.Equal(t, float64(0), testutil.ToFloat64(bucketGauge("phase", 1))-beforeP1)
+	assert.Equal(t, float64(1), testutil.ToFloat64(bucketGauge("outcome", 0))-beforeO0)
+	assert.Equal(t, float64(0), testutil.ToFloat64(bucketGauge("outcome", 1))-beforeO1)
+	assert.Equal(t, float64(0), testutil.ToFloat64(bucketGauge("outcome", 2))-beforeO2)
+	assert.Equal(t, float64(2), testutil.ToFloat64(bucketReceivedCounter("phase", 0))-beforeRP0)
+	assert.Equal(t, float64(1), testutil.ToFloat64(bucketReceivedCounter("phase", 1))-beforeRP1)
+	assert.Equal(t, float64(2), testutil.ToFloat64(bucketReceivedCounter("outcome", 0))-beforeRO0)
+	assert.Equal(t, float64(1), testutil.ToFloat64(bucketReceivedCounter("outcome", 1))-beforeRO1)
+	assert.Equal(t, float64(0), testutil.ToFloat64(bucketReceivedCounter("outcome", 2))-beforeRO2)
 
-	// bin 1 is at the max: received but rejected
-	input <- &shim.Positions{Positions: []shim.Position{{FEN: "d", WDL: shim.Draw, BinIx: 1}}}
+	input <- &shim.Positions{Positions: []shim.Position{
+		{FEN: "d", WDL: shim.Draw, Buckets: []int{1, 1}},
+		{FEN: "e", WDL: shim.Draw, Buckets: []int{0, 0}},
+	}}
 	<-output
 
-	assert.Equal(t, float64(5), testutil.ToFloat64(positionsReceived)-beforeReceived)
+	assert.Equal(t, float64(6), testutil.ToFloat64(positionsReceived)-beforeReceived)
 	assert.Equal(t, float64(2), testutil.ToFloat64(positionsWritten)-beforeWritten)
-	assert.Equal(t, float64(1), testutil.ToFloat64(bucketGauge(1))-beforeB1)
+	assert.Equal(t, float64(1), testutil.ToFloat64(bucketGauge("phase", 1))-beforeP1)
+	assert.Equal(t, float64(1), testutil.ToFloat64(bucketGauge("outcome", 1))-beforeO1)
 
 	cancel()
 	require.NoError(t, <-done)
 }
 
-// TestMetricsBucketsInit pins that bucketsInit publishes a gauge series for
-// every bucket, so an empty database is still visible on the first scrape.
 func TestMetricsBucketsInit(t *testing.T) {
 	before := testutil.CollectAndCount(bucketPositions)
 
-	bucketsInit(4)
+	bucketsInit([]string{"init_test"}, [][]int{make([]int, 4)})
 
-	assert.GreaterOrEqual(t, testutil.CollectAndCount(bucketPositions), before+1)
+	assert.GreaterOrEqual(t, testutil.CollectAndCount(bucketPositions), before+4)
 	for i := range 4 {
-		require.NotNil(t, bucketGauge(i))
+		require.NotNil(t, bucketGauge("init_test", i))
 	}
 }

@@ -57,6 +57,17 @@ func TestGameConfigProtoRoundTrip(t *testing.T) {
 // asserts the config travels through GetConfig, the opening seed through
 // RequestOpeningKey, and SendPositions round-trips through the channel pair
 // with the counters accumulating across batches.
+func bucketCounts(b shim.Buckets) [][]int {
+	out := make([][]int, b.Len())
+	for i := range out {
+		out[i] = make([]int, b.Dim(i))
+		for j := range out[i] {
+			out[i][j] = b.At(i, j)
+		}
+	}
+	return out
+}
+
 func TestClientServerConfig(t *testing.T) {
 	want := testGameConfig()
 	const seed = uint64(42)
@@ -76,13 +87,15 @@ func TestClientServerConfig(t *testing.T) {
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 
-	counters := make([]int32, 3)
+	counters := [][]int{make([]int, 2), make([]int, 3)}
 	go func() {
 		for batch := range positionsIn {
 			for _, p := range batch.Positions {
-				counters[p.BinIx]++
+				for d, b := range p.Buckets {
+					counters[d][b]++
+				}
 			}
-			bucketsOut <- &shim.Buckets{Count: counters}
+			bucketsOut <- shim.NewBuckets(counters)
 		}
 	}()
 
@@ -100,13 +113,17 @@ func TestClientServerConfig(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, seed, key)
 
-	first := shim.Positions{Positions: []shim.Position{{BinIx: 1}, {BinIx: 1}, {BinIx: 2}}}
+	first := shim.Positions{Positions: []shim.Position{
+		{Buckets: []int{1, 0}},
+		{Buckets: []int{1, 1}},
+		{Buckets: []int{0, 2}},
+	}}
 	snap, err := client.SendPositions(ctx, first)
 	require.NoError(t, err)
-	assert.Equal(t, []int32{0, 2, 1}, snap.Count)
+	assert.Equal(t, [][]int{{1, 2}, {1, 1, 1}}, bucketCounts(snap))
 
-	second := shim.Positions{Positions: []shim.Position{{BinIx: 0}}}
+	second := shim.Positions{Positions: []shim.Position{{Buckets: []int{0, 0}}}}
 	snap, err = client.SendPositions(ctx, second)
 	require.NoError(t, err)
-	assert.Equal(t, []int32{1, 2, 1}, snap.Count, "counters must accumulate across batches")
+	assert.Equal(t, [][]int{{2, 2}, {2, 1, 1}}, bucketCounts(snap), "counters must accumulate across batches")
 }

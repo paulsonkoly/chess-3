@@ -16,9 +16,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var noSampling = sampling.NewCombined()
+var noSampling []sampling.Discretiser
 
-func newGameGen(config client.ClientConfig, ds sampling.Combined) *client.GameGen {
+func newGameGen(config client.ClientConfig, ds []sampling.Discretiser) *client.GameGen {
 	s := search.New(1 * transp.MegaBytes)
 	return client.NewGameGen(s, &config, nil, ds)
 }
@@ -194,11 +194,8 @@ func TestGameDrawAdjudication(t *testing.T) {
 	}
 }
 
-// TestGameBinIx plays a full-material game and asserts every position's BinIx
-// equals the discretiser pipeline's output for that position's own board and
-// WDL, computed independently from the recorded FEN chain.
-func TestGameBinIx(t *testing.T) {
-	ds := sampling.NewCombined(sampling.Phase{}, sampling.Outcome{})
+func TestGameBuckets(t *testing.T) {
+	ds := []sampling.Discretiser{sampling.Phase{}, sampling.Outcome{}}
 	config := client.ClientConfig{
 		SoftNodes: 2_000,
 		HardNodes: 8_000_000,
@@ -211,11 +208,14 @@ func TestGameBinIx(t *testing.T) {
 	require.NotEmpty(t, positions)
 	for i, p := range positions {
 		b := mustBoard(t, p.FEN)
-		want := ds.Value(sampling.BWDL{B: b, WDL: p.WDL})
-
-		assert.Equal(t, want, p.BinIx, "position %d bin index", i)
-		assert.GreaterOrEqual(t, p.BinIx, 0)
-		assert.Less(t, p.BinIx, ds.Dim())
+		bwdl := sampling.BWDL{B: b, WDL: p.WDL}
+		require.Len(t, p.Buckets, len(ds))
+		for d, disc := range ds {
+			want := disc.Value(bwdl)
+			assert.Equal(t, want, p.Buckets[d], "position %d discretiser %d bucket", i, d)
+			assert.GreaterOrEqual(t, p.Buckets[d], 0)
+			assert.Less(t, p.Buckets[d], disc.Dim())
+		}
 	}
 }
 

@@ -11,6 +11,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func bucketCounts(b *shim.Buckets) [][]int {
+	out := make([][]int, b.Len())
+	for i := range out {
+		out[i] = make([]int, b.Dim(i))
+		for j := range out[i] {
+			out[i][j] = b.At(i, j)
+		}
+	}
+	return out
+}
+
 func validGameConfig() shim.GameConfig {
 	return shim.GameConfig{
 		SoftNodes: 15_000,
@@ -46,21 +57,22 @@ func TestEpdWriter(t *testing.T) {
 	out, err := os.Create(epdPath)
 	require.NoError(t, err)
 
-	counters := make([]int, 3)
+	names := []string{"outcome"}
+	counters := [][]int{make([]int, 3)}
 	input := make(chan *shim.Positions)
 	output := make(chan *shim.Buckets)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- epdWriter(ctx, out, counters, 0, 0, input, output) }()
+	go func() { done <- epdWriter(ctx, out, names, counters, 0, 0, input, output) }()
 
 	w := func(fen string, wdl shim.WDL, bin int) shim.Position {
-		return shim.Position{FEN: fen, WDL: wdl, BinIx: bin}
+		return shim.Position{FEN: fen, WDL: wdl, Buckets: []int{bin}}
 	}
 	batch := func(ps ...shim.Position) {
 		input <- &shim.Positions{Positions: ps}
-		got := (<-output).Count
-		assert.Equal(t, snapshot(counters), got, "after batch %s", ps)
+		got := bucketCounts(<-output)
+		assert.Equal(t, counters, got, "after batch %s", ps)
 	}
 
 	// all tied: everything is accepted
@@ -109,27 +121,28 @@ func TestEpdWriterPositionsTarget(t *testing.T) {
 	out, err := os.Create(epdPath)
 	require.NoError(t, err)
 
-	counters := make([]int, 3)
+	names := []string{"outcome"}
+	counters := [][]int{make([]int, 3)}
 	input := make(chan *shim.Positions)
 	output := make(chan *shim.Buckets)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- epdWriter(ctx, out, counters, 3, 0, input, output) }()
+	go func() { done <- epdWriter(ctx, out, names, counters, 3, 0, input, output) }()
 
 	w := func(fen string, bin int) shim.Position {
-		return shim.Position{FEN: fen, WDL: shim.Draw, BinIx: bin}
+		return shim.Position{FEN: fen, WDL: shim.Draw, Buckets: []int{bin}}
 	}
 
 	// 2 accepted, target not reached yet
 	input <- &shim.Positions{Positions: []shim.Position{w("a", 0), w("b", 1)}}
-	assert.Equal(t, []int32{1, 1, 0}, (<-output).Count)
+	assert.Equal(t, [][]int{{1, 1, 0}}, bucketCounts(<-output))
 
 	// bin 2 is the only one strictly below the max: 1 accepted hits the target
 	// inside the batch, the second position is not written and the batch still
 	// gets its reply
 	input <- &shim.Positions{Positions: []shim.Position{w("c", 2), w("d", 2)}}
-	assert.Equal(t, []int32{1, 1, 1}, (<-output).Count)
+	assert.Equal(t, [][]int{{1, 1, 1}}, bucketCounts(<-output))
 
 	require.NoError(t, <-done, "writer must exit cleanly once the target is reached")
 
@@ -154,21 +167,22 @@ func TestEpdWriterSlack(t *testing.T) {
 	out, err := os.Create(epdPath)
 	require.NoError(t, err)
 
-	counters := make([]int, 3)
+	names := []string{"outcome"}
+	counters := [][]int{make([]int, 3)}
 	input := make(chan *shim.Positions)
 	output := make(chan *shim.Buckets)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- epdWriter(ctx, out, counters, 0, 2, input, output) }()
+	go func() { done <- epdWriter(ctx, out, names, counters, 0, 2, input, output) }()
 
 	w := func(fen string, bin int) shim.Position {
-		return shim.Position{FEN: fen, WDL: shim.Draw, BinIx: bin}
+		return shim.Position{FEN: fen, WDL: shim.Draw, Buckets: []int{bin}}
 	}
 	batch := func(ps ...shim.Position) {
 		input <- &shim.Positions{Positions: ps}
-		got := (<-output).Count
-		assert.Equal(t, snapshot(counters), got, "after batch %s", ps)
+		got := bucketCounts(<-output)
+		assert.Equal(t, counters, got, "after batch %s", ps)
 	}
 
 	batch(w("a", 0))                       // [1 0 0]
@@ -200,6 +214,73 @@ m; 0.5
 n; 0.5
 `
 	assert.Equal(t, expected, string(data))
+}
+
+func TestEpdWriterIndependentMarginals(t *testing.T) {
+	epdPath := filepath.Join(t.TempDir(), "data.epd")
+	out, err := os.Create(epdPath)
+	require.NoError(t, err)
+
+	names := []string{"phase", "outcome"}
+	counters := [][]int{make([]int, 2), make([]int, 2)}
+	input := make(chan *shim.Positions)
+	output := make(chan *shim.Buckets)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- epdWriter(ctx, out, names, counters, 0, 0, input, output) }()
+
+	w := func(fen string, bins ...int) shim.Position {
+		return shim.Position{FEN: fen, WDL: shim.Draw, Buckets: bins}
+	}
+	batch := func(ps ...shim.Position) [][]int {
+		input <- &shim.Positions{Positions: ps}
+		return bucketCounts(<-output)
+	}
+
+	assert.Equal(t, [][]int{{1, 0}, {1, 0}}, batch(w("a", 0, 0)))
+	assert.Equal(t, [][]int{{1, 0}, {1, 0}}, batch(w("b", 0, 1)),
+		"a rejected phase must not increment the accepted outcome")
+	assert.Equal(t, [][]int{{1, 0}, {1, 0}}, batch(w("c", 1, 0)),
+		"a rejected outcome must not increment the accepted phase")
+	assert.Equal(t, [][]int{{1, 0}, {1, 0}}, batch(w("x", 0, 5)),
+		"an out of range bucket skips the position")
+	assert.Equal(t, [][]int{{1, 0}, {1, 0}}, batch(w("y", 0)),
+		"a missing bucket skips the position")
+	assert.Equal(t, [][]int{{1, 1}, {1, 1}}, batch(w("d", 1, 1)))
+
+	cancel()
+	require.NoError(t, <-done)
+
+	data, err := os.ReadFile(epdPath)
+	require.NoError(t, err)
+	assert.Equal(t, "a; 0.5\nd; 0.5\n", string(data))
+}
+
+func TestEpdWriterNoSamplers(t *testing.T) {
+	epdPath := filepath.Join(t.TempDir(), "data.epd")
+	out, err := os.Create(epdPath)
+	require.NoError(t, err)
+
+	input := make(chan *shim.Positions)
+	output := make(chan *shim.Buckets)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- epdWriter(ctx, out, nil, nil, 0, 0, input, output) }()
+
+	input <- &shim.Positions{Positions: []shim.Position{
+		{FEN: "a", WDL: shim.Draw},
+		{FEN: "b", WDL: shim.WhiteWins},
+	}}
+	assert.Empty(t, bucketCounts(<-output))
+
+	cancel()
+	require.NoError(t, <-done)
+
+	data, err := os.ReadFile(epdPath)
+	require.NoError(t, err)
+	assert.Equal(t, "a; 0.5\nb; 1.0\n", string(data))
 }
 
 func TestValidate(t *testing.T) {
