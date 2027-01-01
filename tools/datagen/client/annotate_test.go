@@ -1,6 +1,7 @@
 package client
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -43,6 +44,14 @@ func annotateFixture(
 	return gg, b
 }
 
+func RemoveFifty(t *testing.T, fen string) string {
+	t.Helper()
+	parts := strings.Split(fen, " ")
+	parts[4] = parts[5]
+	parts = parts[:5]
+	return strings.Join(parts, " ")
+}
+
 func TestAnnotateTBCorrection(t *testing.T) {
 	tb, err := NewTablebase("testdata/tb")
 	require.NoError(t, err)
@@ -70,8 +79,11 @@ func TestAnnotateTBCorrection(t *testing.T) {
 	gg.annotate(b, shim.Draw)
 
 	for i, p := range gg.positions {
-		assert.Equal(t, fens[i], p.FEN, "position %d FEN must not change", i)
+		// fens match minus fifty count
+		assert.Equal(t, RemoveFifty(t, fens[i]), RemoveFifty(t, p.FEN), "position %d FEN must not change", i)
 		pb := Must(board.FromFEN(p.FEN))
+
+		assert.Zero(t, pb.FiftyCnt, "fifty count should be reset")
 
 		verdict, err := tb.Lookup(pb)
 		require.NoError(t, err, "position %d must be in the tablebase", i)

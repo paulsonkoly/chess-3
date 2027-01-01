@@ -94,7 +94,12 @@ func assertGameChain(t *testing.T, startFEN string, positions []shim.Position) {
 	t.Helper()
 
 	require.NotEmpty(t, positions, "a game must produce at least one position")
-	assert.Equal(t, startFEN, positions[0].FEN, "first position must be the starting board")
+	assert.Equal(
+		t,
+		client.RemoveFifty(t, startFEN),
+		client.RemoveFifty(t, positions[0].FEN),
+		"first position must be the starting board",
+	)
 
 	b, err := board.FromFEN(startFEN)
 	require.NoError(t, err)
@@ -126,7 +131,13 @@ func assertGameChain(t *testing.T, startFEN string, positions []shim.Position) {
 		require.False(t, b.InCheck(b.STM.Flip()),
 			"position %d best move leaves the king in check", i)
 
-		assert.Equal(t, b.FEN(), positions[i+1].FEN, "FEN chain broken after position %d", i)
+		assert.Equal(
+			t,
+			client.RemoveFifty(t, b.FEN()),
+			client.RemoveFifty(t, positions[i+1].FEN),
+			"FEN chain broken after position %d",
+			i,
+		)
 	}
 }
 

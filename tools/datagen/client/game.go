@@ -86,7 +86,7 @@ func (gg *GameGen) Game(ctx context.Context, b *board.Board) []shim.Position {
 		if filtered, skip := gg.filtered(b, bm, score); skip {
 			filtered.Inc()
 		} else {
-			gg.positions = append(gg.positions, shim.Position{FEN: b.FEN(), BM: bm, Score: score})
+			gg.positions = append(gg.positions, shim.Position{BM: bm, Score: score})
 			gg.recordedAt = append(gg.recordedAt, len(gg.reversals))
 		}
 
@@ -159,7 +159,8 @@ func (gg *GameGen) annotate(b *board.Board, result shim.WDL) {
 				wdl = probed
 			}
 		}
-
+		b.ResetFifty()
+		gg.positions[i].FEN = b.FEN()
 		gg.positions[i].WDL = wdl
 		gg.positions[i].BinIx = gg.ds.Value(sampling.BWDL{B: b, WDL: wdl})
 	}
