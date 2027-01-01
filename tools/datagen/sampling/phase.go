@@ -1,29 +1,23 @@
 package sampling
 
-import (
-	"fmt"
-
-	"github.com/paulsonkoly/chess-3/chess"
-)
+import "github.com/paulsonkoly/chess-3/chess"
 
 type Phase struct{}
 
-func (p Phase) Dim() int { return 78 / 18 }
+func (p Phase) Dim() int { return 13 }
 
-func (p Phase) Value(datum any) int {
-	if bwdl, ok := datum.(BWDL); ok {
+func (p Phase) Value(bwdl BWDL) int {
+	material := 0
+	for pt := chess.Pawn; pt < chess.King; pt++ {
+		material += bwdl.B.Pieces[pt].Count() * pieceValues[pt]
+	}
 
-		pieceCnt := 0
-		for pt := chess.Pawn; pt < chess.King; pt++ {
-			pieceCnt += bwdl.B.Pieces[pt].Count() * (pieceValues[pt])
-		}
-		pieceCnt /= 18
-		// merge extreme top (partial) bucket into the previous because there
-		// are not enough samples there. Even with a divisor of 78 the top
-		// buckets are very sparse in the other features
-		pieceCnt = min(pieceCnt, 78/18-1)
-		return pieceCnt
-	} else {
-		panic(fmt.Sprintf("%T is not *board.Board", datum))
+	switch {
+	case material <= 6:
+		return 0
+	case material >= 73:
+		return 12
+	default:
+		return 1 + (material-7)/6
 	}
 }

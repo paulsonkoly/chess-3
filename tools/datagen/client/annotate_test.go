@@ -22,7 +22,7 @@ func annotateFixture(
 	startFEN string,
 	moves []move.Move,
 	tb *Tablebase,
-	ds sampling.Combined,
+	ds []sampling.Discretiser,
 ) (*GameGen, *board.Board) {
 	t.Helper()
 
@@ -57,7 +57,7 @@ func TestAnnotateTBCorrection(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(tb.Close)
 
-	ds := sampling.NewCombined(sampling.Phase{})
+	ds := []sampling.Discretiser{sampling.Phase{}}
 	gg, b := annotateFixture(
 		t,
 		"4k3/8/8/8/8/8/8/R3K3 w - - 0 1",
@@ -89,7 +89,7 @@ func TestAnnotateTBCorrection(t *testing.T) {
 		require.NoError(t, err, "position %d must be in the tablebase", i)
 		require.NotEqual(t, shim.Draw, verdict, "tablebase verdict must contradict the game result")
 		assert.Equal(t, verdict, p.WDL, "position %d WDL", i)
-		assert.Equal(t, ds.Value(sampling.BWDL{B: pb, WDL: verdict}), p.BinIx, "position %d BinIx", i)
+		assert.Equal(t, ds[0].Value(sampling.BWDL{B: pb, WDL: verdict}), p.Buckets[0], "position %d bucket", i)
 	}
 }
 
@@ -98,7 +98,7 @@ func TestAnnotateTBLookupMissKeepsResult(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(tb.Close)
 
-	ds := sampling.NewCombined(sampling.Phase{})
+	ds := []sampling.Discretiser{sampling.Phase{}}
 	gg, b := annotateFixture(
 		t,
 		StartPosFEN,
@@ -115,6 +115,6 @@ func TestAnnotateTBLookupMissKeepsResult(t *testing.T) {
 	for i, p := range gg.positions {
 		pb := Must(board.FromFEN(p.FEN))
 		assert.Equal(t, shim.BlackWins, p.WDL, "position %d must keep the game result", i)
-		assert.Equal(t, ds.Value(sampling.BWDL{B: pb, WDL: shim.BlackWins}), p.BinIx, "position %d BinIx", i)
+		assert.Equal(t, ds[0].Value(sampling.BWDL{B: pb, WDL: shim.BlackWins}), p.Buckets[0], "position %d bucket", i)
 	}
 }

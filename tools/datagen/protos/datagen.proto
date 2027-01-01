@@ -51,9 +51,13 @@ message Position {
   int32 wdl = 2;
   int32 best_move = 3;
   int32 score = 4;
-  int32 bucket = 5;
+  repeated int32 buckets = 5;
+}
+
+message SamplerCounts {
+  repeated int32 count = 1;
 }
 
 message Buckets {
-  repeated int32 count = 1;
+  repeated SamplerCounts samplers = 1;
 }

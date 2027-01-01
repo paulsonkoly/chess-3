@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/paulsonkoly/chess-3/search"
-	"github.com/paulsonkoly/chess-3/tools/datagen/sampling"
 	"github.com/paulsonkoly/chess-3/transp"
 )
 
@@ -28,7 +27,7 @@ func TestMetricsFilteredDisabled(t *testing.T) {
 	s := search.New(1 * transp.MegaBytes)
 	og := NewOpeningGen(&config, s, rand.New(rand.NewPCG(7, 0)), nil)
 	start := og.Opening(t.Context())
-	gg := NewGameGen(s, &config, nil, sampling.NewCombined())
+	gg := NewGameGen(s, &config, nil, nil)
 
 	positions := gg.Game(context.Background(), start)
 

@@ -54,8 +54,18 @@ func Run(config *config.Config, args []string) int {
 		0,
 		"number of working threads, 0 is num cpus")
 
-	cFlags.StringVar(&clientConfig.TBPath, "tbPath", "", "path to the syzygy tablebase directory for WDL correction, empty to disable")
-	cFlags.StringVar(&clientConfig.OpeningBook, "openingBook", "", "path to an epd opening book of endgame positions, empty disables; every thread starts every game from a book position")
+	cFlags.StringVar(
+		&clientConfig.TBPath,
+		"tbPath",
+		"",
+		"path to the syzygy tablebase directory for WDL correction, empty to disable",
+	)
+	cFlags.StringVar(
+		&clientConfig.OpeningBook,
+		"openingBook",
+		"",
+		"path to an epd opening book of endgame positions, empty disables",
+	)
 
 	cFlags.Parse(args)
 
@@ -110,8 +120,7 @@ func Run(config *config.Config, args []string) int {
 		ds = append(ds, sampling.Outcome{})
 	}
 
-	combined := sampling.NewCombined(ds...)
-	buckets = Buckets{counters: make([]int, combined.Dim())}
+	buckets = Buckets{counters: sampling.NewCounters(ds)}
 
 	if config.MetricsPort != 0 {
 		metricsLis, err := net.Listen("tcp", fmt.Sprintf("%s:%d", config.MetricsHost, config.MetricsPort))
@@ -120,7 +129,10 @@ func Run(config *config.Config, args []string) int {
 		}
 
 		go func() {
-			if err := http.Serve(metricsLis, promhttp.HandlerFor(registry, promhttp.HandlerOpts{})); err != nil && !errors.Is(err, net.ErrClosed) {
+			if err := http.Serve(
+				metricsLis,
+				promhttp.HandlerFor(registry, promhttp.HandlerOpts{}),
+			); err != nil && !errors.Is(err, net.ErrClosed) {
 				slog.Error("client metrics serve failed", "error", err)
 			}
 		}()
@@ -138,7 +150,7 @@ func Run(config *config.Config, args []string) int {
 	failed := false
 
 	wg.Go(func() {
-		if err := generators(ctx, client, combined, book, positions); err != nil {
+		if err := generators(ctx, client, ds, book, positions); err != nil {
 			slog.Error("generator failed", "error", err)
 			stop()
 			failed = true
@@ -162,7 +174,13 @@ func Run(config *config.Config, args []string) int {
 	return 0
 }
 
-func generators(ctx context.Context, client *shim.Client, ds sampling.Combined, book *Book, output chan<- shim.Position) error {
+func generators(
+	ctx context.Context,
+	client *shim.Client,
+	ds []sampling.Discretiser,
+	book *Book,
+	output chan<- shim.Position,
+) error {
 	key, err := client.RequestOpeningKey(ctx)
 	if err != nil {
 		return err

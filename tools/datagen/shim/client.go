@@ -52,5 +52,9 @@ func (c *Client) SendPositions(ctx context.Context, positions Positions) (Bucket
 		return Buckets{}, err
 	}
 
-	return Buckets{Count: resp.GetCount()}, nil
+	counts := make([][]int32, len(resp.GetSamplers()))
+	for i, s := range resp.GetSamplers() {
+		counts[i] = s.GetCount()
+	}
+	return Buckets{counts: counts}, nil
 }
