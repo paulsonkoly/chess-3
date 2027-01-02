@@ -18,16 +18,14 @@ func (e *Eval) addStormShelter(b *board.Board, c *CoeffSet) {
 	// tuner:off
 	// It is not possible to cache in the tuner as the coeffs are changing, thus
 	// score always needs recomputing.
-	var hash board.Hash
-
 	wKHash := board.PiecesRand[White][King][e.kings[White].sq]
 	bKHash := board.PiecesRand[Black][King][e.kings[Black].sq]
-	hash = b.Hashes().Pawn ^ wKHash ^ bKHash
+	hash := b.Hashes().Pawn ^ wKHash ^ bKHash
+	entry := &e.pawnKingCache[hash%PawnKingCacheSize]
 
-	if e.pawnKingCache[hash%PawnKingCacheSize].hash == hash {
-		entry := &e.pawnKingCache[hash%PawnKingCacheSize].accum
-		e.kingAttacks[White] = e.kingAttacks[White].Add(entry[White])
-		e.kingAttacks[Black] = e.kingAttacks[Black].Add(entry[Black])
+	if entry.hash == hash {
+		e.kingAttacks[White] = e.kingAttacks[White].Add(entry.accum[White])
+		e.kingAttacks[Black] = e.kingAttacks[Black].Add(entry.accum[Black])
 		return
 	}
 	// tuner:on
@@ -122,9 +120,8 @@ func (e *Eval) addStormShelter(b *board.Board, c *CoeffSet) {
 	e.kingAttacks[Black] = e.kingAttacks[Black].Add(accum[Black])
 
 	// tuner:off
-	e.pawnKingCache[hash%PawnKingCacheSize].hash = hash
-	e.pawnKingCache[hash%PawnKingCacheSize].accum[White] = accum[White]
-	e.pawnKingCache[hash%PawnKingCacheSize].accum[Black] = accum[Black]
+	entry.hash = hash
+	entry.accum = accum
 	// tuner:on
 }
 

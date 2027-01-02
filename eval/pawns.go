@@ -34,11 +34,11 @@ func (e *Eval) addPawns(b *board.Board, c *CoeffSet) {
 
 	// tuner:off
 	hash := b.Hashes().Pawn
+	entry := &e.pawnCache[hash%PawnCacheSize]
 
-	if e.pawnCache[hash%PawnCacheSize].hash == hash {
-		entry := &e.pawnCache[hash%PawnCacheSize].accum
-		e.sp[White] = e.sp[White].Add(entry[White])
-		e.sp[Black] = e.sp[Black].Add(entry[Black])
+	if entry.hash == hash {
+		e.sp[White] = e.sp[White].Add(entry.accum[White])
+		e.sp[Black] = e.sp[Black].Add(entry.accum[Black])
 		return
 	}
 	// tuner:on
@@ -88,9 +88,8 @@ func (e *Eval) addPawns(b *board.Board, c *CoeffSet) {
 	e.sp[Black] = e.sp[Black].Add(accum[Black])
 
 	// tuner:off
-	e.pawnCache[hash%PawnCacheSize].hash = hash
-	e.pawnCache[hash%PawnCacheSize].accum[White] = accum[White]
-	e.pawnCache[hash%PawnCacheSize].accum[Black] = accum[Black]
+	entry.hash = hash
+	entry.accum = accum
 	// tuner:on
 }
 
