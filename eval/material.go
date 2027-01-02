@@ -114,9 +114,6 @@ func (e *Eval) material(b *board.Board, c *CoeffSet) Score {
 
 	case wP == 0 && bP == 0 && wN == 0 && bN == 0 && wR == 1 && bR == 1 && wQ == 0 && bQ == 0 && wB+bB == 1:
 		evalID = evalKRBvKRID
-
-	default:
-		evalID = evalPositionalID
 	}
 
 	entry.hash = key
@@ -128,7 +125,7 @@ func (e *Eval) material(b *board.Board, c *CoeffSet) Score {
 type evalID byte
 
 const (
-	evalInsufficientID = evalID(iota)
+	evalPositionalID = evalID(iota)
 	evalKPvKID
 	evalKBNvKID
 	evalKBPvKID
@@ -141,7 +138,7 @@ const (
 	evalKRvKBID
 	evalKRNvKRID
 	evalKRBvKRID
-	evalPositionalID
+	evalInsufficientID
 
 	evalIDs
 )
